@@ -14,6 +14,9 @@ GO LIVE WITH TIKTOK CHAT
   2. Run ./go-live.sh, enter your TikTok username (without the @).
      The game starts and the chat connector connects.
 
+TWITCH
+  ./go-live-twitch.sh  - enter your Twitch channel name; no login or API key needed.
+
 OPTIONS
   --demo            fake crowd that plays and votes
   --bots            demo bots only (same lobby as real chat)

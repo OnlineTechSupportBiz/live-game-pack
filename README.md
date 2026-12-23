@@ -128,12 +128,28 @@ On Windows, `go-live.bat` does both steps for you.
 In OBS, add a **Window Capture** picking *Live Game Pack*. The stage is always 9:16 so there are never
 ugly side bars. Keep the window at its default size (576x1024) and you are done.
 
+### Playing on Twitch
+
+Twitch chat works the same way, with no login or API key needed (Twitch allows public chat reading):
+
+```
+cd bridge
+node twitch-bridge.mjs --channel YOUR_TWITCH_CHANNEL
+```
+
+On Windows use **`go-live-twitch.bat`**, on Linux **`./go-live-twitch.sh`** - both start the game and
+connect Twitch chat. Viewers type answers in Twitch chat exactly like TikTok, and the vote box works
+the same (A, B or C).
+
 ### 4. Tell chat what to do
 
 - **Crossword:** type the answer to a clue.
 - **Word Finder:** type a word you spot in the grid.
 - **Territory Wars:** comment a US state to join the battle.
 - **Vote box:** type **A**, **B** or **C**.
+
+Works with TikTok LIVE and Twitch chat. Pick either bridge (or one at a time) - both send chat to the
+same local game API.
 
 ### Handy extras
 

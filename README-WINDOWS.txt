@@ -14,6 +14,8 @@ From a source checkout (this repo on GitHub): install Rust and Node.js, then run
   scripts\go-live.bat
 It looks for the game in target\release or dist and builds it first if needed.
 
+Twitch: double-click go-live-twitch.bat and enter your channel name (no login needed).
+
 Voting: every 2 rounds of the current game a box appears - viewers type A (Crossword), B (Word Finder)
 or C (Territory Wars) in chat; each viewer counts once; after 20 seconds the winner starts.
 

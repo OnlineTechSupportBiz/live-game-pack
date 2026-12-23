@@ -19,16 +19,17 @@ set "EXE="
 if exist "%HERE%live-game-pack.exe" set "EXE=%HERE%live-game-pack.exe"
 if not defined EXE if exist "%HERE%..\target\release\live-game-pack.exe" set "EXE=%HERE%..\target\release\live-game-pack.exe"
 if not defined EXE if exist "%HERE%..\dist\live-game-pack-windows-x64\live-game-pack.exe" set "EXE=%HERE%..\dist\live-game-pack-windows-x64\live-game-pack.exe"
-if not defined EXE (
+rem Source checkout: always build so the exe matches the current code.
+if exist "%HERE%..\Cargo.toml" (
   where cargo >nul 2>nul
   if not errorlevel 1 (
-    echo Building the game for the first time ^(this takes a couple of minutes^)...
+    echo Building the latest code ^(first time takes a couple of minutes^)...
     pushd "%HERE%.."
     cargo build --release
     popd
-    if exist "%HERE%..\target\release\live-game-pack.exe" set "EXE=%HERE%..\target\release\live-game-pack.exe"
   )
 )
+if not defined EXE if exist "%HERE%..\target\release\live-game-pack.exe" set "EXE=%HERE%..\target\release\live-game-pack.exe"
 if defined EXE (
   echo Starting Live Game Pack...
   start "" "%EXE%"

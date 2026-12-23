@@ -94,6 +94,14 @@ fn main() {
         config_json: Arc::new(Mutex::new(config_json)),
     });
 
+    // Territory Wars writes its raw snapshot into its own slot; the API keeps serving the pack state.
+    let tw_state = Arc::new(Mutex::new("{}".to_string()));
+    let tw_shared = Arc::new(ApiShared {
+        tx: tx_tw.clone(),
+        state_json: tw_state.clone(),
+        config_json: shared.config_json.clone(),
+    });
+
     let audio_enabled = cfg.audio.enabled;
     let audio_volume = cfg.audio.volume;
     let demo_on = cfg.demo.enabled;
@@ -137,9 +145,19 @@ fn main() {
                 demo,
                 wins,
                 rx_tw,
-                shared.clone(),
+                tw_shared.clone(),
             );
-            let app = LivePackApp::new(cc, tw, tx_tw, rx_api, shared.clone(), demo_on, audio_enabled, audio_volume);
+            let app = LivePackApp::new(
+                cc,
+                tw,
+                tx_tw,
+                rx_api,
+                shared.clone(),
+                tw_state.clone(),
+                demo_on,
+                audio_enabled,
+                audio_volume,
+            );
             Ok(Box::new(app))
         }),
     );

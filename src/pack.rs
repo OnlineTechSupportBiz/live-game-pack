@@ -27,7 +27,7 @@ fn vote_ms() -> i64 {
     std::env::var("PACK_VOTE_SECONDS").ok().and_then(|v| v.parse::<i64>().ok()).filter(|s| *s >= 3).map(|s| s * 1000).unwrap_or(VOTE_MS)
 }
 
-/// Rounds before the vote. Defaults to 5; PACK_ROUNDS overrides it for quick testing.
+/// Rounds before the vote. Defaults to 2; PACK_ROUNDS overrides it for quick testing.
 fn rounds_per_game() -> u32 {
     std::env::var("PACK_ROUNDS").ok().and_then(|v| v.parse().ok()).filter(|n| *n >= 1).unwrap_or(ROUNDS_PER_GAME)
 }
@@ -167,6 +167,8 @@ pub struct LivePackApp {
     tx_tw: Sender<Inbound>,
     rx: Receiver<Inbound>,
     shared: Arc<ApiShared>,
+    /// Territory Wars' own state slot (its raw snapshot; refreshed about every 125ms).
+    tw_state: Arc<std::sync::Mutex<String>>,
     pub mode: usize,
     cw: cw::Game,
     xs: xs::Game,
@@ -174,6 +176,8 @@ pub struct LivePackApp {
     last_cw_board: u32,
     last_xs_board: u32,
     last_tw_round: u32,
+    /// Latest raw Territory Wars snapshot (the TwX app refreshes it every ~125ms).
+    tw_snap: Value,
     vote: VoteState,
     audio: Audio,
     demo: bool,
@@ -195,6 +199,7 @@ impl LivePackApp {
         tx_tw: Sender<Inbound>,
         rx: Receiver<Inbound>,
         shared: Arc<ApiShared>,
+        tw_state: Arc<std::sync::Mutex<String>>,
         demo: bool,
         audio_enabled: bool,
         audio_volume: f32,
@@ -214,6 +219,7 @@ impl LivePackApp {
             tx_tw,
             rx,
             shared,
+            tw_state,
             mode: start_mode,
             cw: cw_game,
             xs: xs_game,
@@ -221,6 +227,7 @@ impl LivePackApp {
             last_cw_board: 0,
             last_xs_board: 0,
             last_tw_round: 0,
+            tw_snap: Value::Null,
             vote: VoteState::default(),
             audio: Audio::new(audio_enabled, audio_volume),
             demo,
@@ -349,6 +356,7 @@ impl LivePackApp {
                 }
                 _ => {
                     self.last_tw_round = 0;
+                    self.tw_snap = Value::Null;
                 }
             }
             println!("now playing: {}", OPTION_NAMES[mode]);
@@ -578,15 +586,15 @@ impl eframe::App for LivePackApp {
         // 3. Tick the active game and render it.
         if self.mode == 2 {
             self.tw.frame(ctx, frame);
-            // TxW wrote its own snapshot to shared.state_json this frame; read the round number.
-            let round = self
-                .shared
-                .state_json
-                .lock()
-                .ok()
-                .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-                .and_then(|v| v.get("round_no").and_then(Value::as_u64))
-                .unwrap_or(0) as u32;
+            // TxW refreshes its own state slot about every 125ms with the raw snapshot; keep the latest.
+            if let Ok(slot) = self.tw_state.lock() {
+                if let Ok(v) = serde_json::from_str::<Value>(&slot) {
+                    if v.get("roundNo").is_some() {
+                        self.tw_snap = v;
+                    }
+                }
+            }
+            let round = self.tw_snap.get("roundNo").and_then(Value::as_u64).unwrap_or(0) as u32;
             if round > 0 {
                 if self.last_tw_round == 0 {
                     self.last_tw_round = round;
@@ -1051,12 +1059,7 @@ impl LivePackApp {
 
     fn publish_state(&self, now: i64) {
         let game = if self.mode == 2 {
-            self.shared
-                .state_json
-                .lock()
-                .ok()
-                .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-                .unwrap_or(Value::Null)
+            self.tw_snap.clone()
         } else if self.mode == 0 {
             self.cw.snapshot()
         } else {

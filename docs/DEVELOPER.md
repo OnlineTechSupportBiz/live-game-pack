@@ -296,3 +296,7 @@ The Rust test suite (`tests/engine_checks.rs`) covers state-name parsing, one-st
 ## Host activity in the bridge
 
 `bridge/tiktok-bridge.mjs --host-state Texas [--host-every 45]` (or `TW_HOST_STATE` in `bridge/host.env`) posts that state name to the LIVE chat on a timer after connecting. It uses `tiktok-live-connector` 2.6 `connection.sendMessage`, which needs a `session` cookie bundle (`TIKTOK_SESSION_ID` and `TIKTOK_TARGET_IDC`) and an Euler Stream key with send-chat access (`EULER_SIGN_API_KEY`). `bridge/host.env` is loaded automatically if present and is gitignored. The connector exposes sending chat only; likes are receive-only. Each post echoes back through the chat listener and goes to the local app as a normal state comment.
+
+---
+
+Copyright 2026 Online Tech Support LLC.

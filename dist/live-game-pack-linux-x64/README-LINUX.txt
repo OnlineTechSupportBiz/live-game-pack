@@ -33,3 +33,5 @@ VOTING
   After 2 rounds of the current game a box appears. Viewers type A (Crossword),
   B (Word Finder) or C (Territory Wars). One vote per viewer; a new vote replaces
   the old one. The winning game starts with a fresh board and a fresh leaderboard.
+
+Copyright 2026 Online Tech Support LLC.

@@ -27,3 +27,5 @@ The stage is always 9:16 and the window snaps itself to 9:16 so there are no sid
 
 Command line:
   live-game-pack.exe --demo (fake crowd), --port 4135 (API, default), --size WxH (default 576x1024)
+
+Copyright 2026 Online Tech Support LLC.

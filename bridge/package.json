@@ -2,10 +2,13 @@
   "name": "live-game-pack-bridge",
   "version": "1.0.0",
   "private": true,
+  "author": "Online Tech Support LLC",
   "license": "MIT",
   "description": "TikTok LIVE chat/like/gift bridge for Live Game Pack. Keeps the TikTok dependency out of the game process.",
   "type": "module",
-  "bin": { "live-game-pack-bridge": "tiktok-bridge.mjs" },
+  "bin": {
+    "live-game-pack-bridge": "tiktok-bridge.mjs"
+  },
   "scripts": {
     "start": "node tiktok-bridge.mjs",
     "self-test": "node tiktok-bridge.mjs --self-test"
@@ -13,5 +16,7 @@
   "dependencies": {
     "tiktok-live-connector": "^2.6.0"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  }
 }

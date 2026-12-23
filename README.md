@@ -156,3 +156,7 @@ docs/media/           the screenshots, GIF and MP4 used in this README
 ```
 
 Licensed under MIT. Built for streamers. Go get some viewers. 🚀
+
+---
+
+<!-- Copyright 2026 Online Tech Support LLC -->

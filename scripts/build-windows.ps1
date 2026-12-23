@@ -38,6 +38,7 @@ Copy-Item $exe (Join-Path $dist 'live-game-pack.exe') -Force
 # Optional external overrides: the defaults are already embedded in the exe.
 Copy-Item (Join-Path $root 'assets\config.json') (Join-Path $dist 'config.json') -Force
 Copy-Item (Join-Path $root 'README-WINDOWS.txt') (Join-Path $dist 'README-WINDOWS.txt') -Force
+Copy-Item (Join-Path $root 'LICENSE') (Join-Path $dist 'LICENSE') -Force
 Copy-Item (Join-Path $root 'scripts\go-live.bat') (Join-Path $dist 'go-live.bat') -Force
 # Batch launchers for double-click use.
 Set-Content -Path (Join-Path $dist 'demo.bat') -Encoding ASCII -Value '@echo off', 'start "" "%~dp0live-game-pack.exe" --demo'

@@ -71,6 +71,9 @@ countdown to the next board, with confetti when the board was cleared.
 
 ## Install
 
+**Prebuilt downloads are in [`dist/`](dist/)** - pick `live-game-pack-windows-x64.zip` or
+`live-game-pack-linux-x64.tar.gz`, unzip, and double-click the launcher. Nothing to install.
+
 ### Windows (easiest)
 
 1. Grab the `live-game-pack-windows-x64` folder (or build it with the one-line command below).

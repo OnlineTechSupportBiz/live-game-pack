@@ -1,7 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 // Copyright 2026 Online Tech Support LLC
 //! Live Game Pack: Crossword, Word Finder and Territory Wars in one app with a chat vote interstitial
-//! after every 5 rounds. Usage: live-game-pack [--demo] [--port 4135] [--size 576x1024]
+//! after every 2 rounds. Usage: live-game-pack [--demo] [--port 4135] [--size 576x1024]
 
 use live_game_pack::api::{self, ApiShared};
 use live_game_pack::config::Config;

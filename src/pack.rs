@@ -1,6 +1,6 @@
 // Copyright 2026 Online Tech Support LLC
 // Live Game Pack: three stream games (A Crossword, B Word Finder, C Territory Wars) in one app,
-// with a chat vote interstitial after every 5 rounds.
+// with a chat vote interstitial after every 2 rounds.
 
 use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, Sender};
@@ -19,7 +19,7 @@ use crate::cw;
 use crate::ui::TerritoryWarsApp;
 use crate::xs;
 
-pub const ROUNDS_PER_GAME: u32 = 5;
+pub const ROUNDS_PER_GAME: u32 = 2;
 const VOTE_MS: i64 = 20_000;
 
 /// How long the vote box stays up. Defaults to 20 seconds; PACK_VOTE_SECONDS overrides it.
@@ -1071,7 +1071,7 @@ impl LivePackApp {
             "mode": self.mode_name(),
             "mode_index": self.mode,
             "rounds_in_mode": self.rounds_in_mode,
-            "rounds_per_game": ROUNDS_PER_GAME,
+            "rounds_per_game": rounds_per_game(),
             "vote": {
                 "active": self.vote.active,
                 "ends_in": if self.vote.active { ((self.vote.ends_at - now).max(0) as f64 / 1000.0).ceil() as i64 } else { 0 },

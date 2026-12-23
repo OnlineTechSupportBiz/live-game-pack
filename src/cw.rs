@@ -177,6 +177,8 @@ impl Game {
         self.solved = vec![false; count];
         self.revealed = vec![vec![false; GRID]; GRID];
         self.recent.clear();
+        // Scores are per round: a fresh board starts a fresh leaderboard.
+        self.players.clear();
         self.phase = Phase::Play;
         let now = Instant::now();
         self.deadline = now + self.round_time;

@@ -37,7 +37,7 @@ most land when the clock hits zero wins the round.
 
 ## The part everyone loves: chat votes for the next game
 
-After every 5 rounds a voting box pops up right over the game:
+After every 2 rounds a voting box pops up right over the game:
 
 - **A** Crossword
 - **B** Word Finder

@@ -1,11 +1,11 @@
 {
-  "name": "territory-wars-bridge",
+  "name": "live-game-pack-bridge",
   "version": "1.0.0",
   "private": true,
   "license": "MIT",
-  "description": "TikTok LIVE chat/like/gift bridge for the Territory Wars - State of Emergency app. Keeps the TikTok dependency out of the game process.",
+  "description": "TikTok LIVE chat/like/gift bridge for Live Game Pack. Keeps the TikTok dependency out of the game process.",
   "type": "module",
-  "bin": { "territory-wars-bridge": "tiktok-bridge.mjs" },
+  "bin": { "live-game-pack-bridge": "tiktok-bridge.mjs" },
   "scripts": {
     "start": "node tiktok-bridge.mjs",
     "self-test": "node tiktok-bridge.mjs --self-test"

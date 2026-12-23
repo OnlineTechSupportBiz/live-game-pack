@@ -78,6 +78,10 @@ countdown to the next board, with confetti when the board was cleared.
 3. To go live with real TikTok chat, install [Node.js](https://nodejs.org) and double-click
    **`go-live.bat`**. Enter your TikTok username when asked (without the @) and you are on.
 
+**Downloaded the source code instead of the release folder?** Install [Rust](https://rustup.rs) and
+[Node.js](https://nodejs.org), then run `scripts\go-live.bat` from the project folder. It builds the game
+the first time, starts it, and connects your TikTok chat.
+
 ### Build it yourself (Windows or Linux)
 
 You need [Rust](https://rustup.rs).

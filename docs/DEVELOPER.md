@@ -1,301 +1,402 @@
-# Territory Wars - State of Emergency: developer reference
+# Live Game Pack: developer reference
 
-> Looking for the friendly, hype version? See the [README](../README.md).
+> The friendly overview is in [README](../README.md). This file is the map for anyone changing the code.
 
-A GPU-accelerated native rewrite of **Territory Wars - State of Emergency**, the TikTok LIVE territory war: real viewers comment a US state, their troops light it up, and armies grind county by county across state lines for five minutes. Built in Rust with `eframe`/`egui` and `wgpu`, and designed as a fixed 576 x 1024 (9:16) stage for OBS capture.
+Live Game Pack is one Rust desktop app (eframe/egui + wgpu) that runs four chat-driven games in a
+single 576 x 1024 (9:16) window and hands control between them with a chat vote:
 
-It looks and plays like the web build, with none of the browser canvas cost: the map is composited on the GPU in three draw calls, and every HUD panel, arrow, tank, jet, nuke, shield, toast and podium is painted natively. The in-game brand mark is gone: the top of the screen is a full-width banner reading **Comment your State to join**, with the round, timer and likes directly below it. Applied gifts trigger a flashing thank-you banner over the map: avatar, truncated username, `sent <Gift>` and `<N> troops for <State>`.
+| Slot | Game | Module |
+| --- | --- | --- |
+| A | Crossword | `src/cw.rs`, `src/cw_gen.rs` |
+| B | Word Finder | `src/xs.rs`, `src/xs_gen.rs` |
+| C | Territory Wars | `src/engine.rs`, `src/ui.rs`, `src/gpu.rs` |
+| D | Ring Royale | `src/ring/` |
 
-![Gameplay](screenshot.png)
+Viewers play by chatting. The bridges normalise TikTok/Twitch events to plain JSON and POST them to
+the app's local HTTP API. Nothing in the game engines knows about sockets, windows or TikTok.
 
-| Lobby | Winner |
-| --- | --- |
-| ![Lobby](screenshot-lobby.png) | ![Winner](screenshot-winner.png) |
-
-## Why it is fast
-
-The web build was slow because every animation frame cleared a 2160 x 3840 backing store, filled 3,140 county paths, stroked 3,140 borders twice, drew ~50 glow gradients and then rebuilt DOM panels on the same thread. The native build moves all of that off the CPU rasterizer:
-
-- **Map:** one indexed triangle mesh (all county polygons, triangulated once by `earcutr`) plus an owner-ID lookup texture (`R8Uint`, 3,140 cells) and a small colour uniform. A capture is one byte written to the owner texture; the shader picks the state colour and lightens it by troop strength. Draws per frame: neutral base texture, county mesh, line overlay. That is it.
-- **HUD, units, FX:** an immediate-mode `egui::Painter` over the same fonts and stage geometry as the web CSS/Canvas build. No DOM, no per-frame layout, no browser.
-- **Simulation:** a pure Rust engine ticks at up to 50 ms steps in the same process, with no JSON in the hot loop. The HTTP API serialises one snapshot every 125 ms for external tools.
-- **Camera and minimap:** eased toward the featured front, with a live full-US minimap and viewport rectangle.
+![Ring Royale](media/ringroyale.png)
 
 ## Layout
 
 ```
-territory_wars_state_of_emergency/
-  src/
-    main.rs          CLI, window startup, headless runner
-    config.rs        embedded defaults + external config.json + env overrides
-    map.rs           map.json/colors.json, state name parsing, triangulation, base/line textures
-    engine.rs        complete game simulation (rounds, joins, fronts, strikes, gifts, wins)
-    demo.rs          fake crowd (chat joins, likes, gifts, pending gift, late joiner,
-                     optional slow bot chatter for --bots)
-    gpu.rs           wgpu compositor for the county map
-    map_*.wgsl       fill and textured-quad shaders
-    ui.rs            native HUD/map overlays/animations, camera, toasts, podium, screenshot hook
-    api.rs           localhost JSON control API (std::net only)
-    wins.rs          daily wins tally persistence
-    audio.rs         procedural 48 kHz stereo SFX for every event (rodio/cpal)
-    narrator.rs      human-voice narrator: KIE Seed Audio clips, caching, KIE fallback
-    narrator_clips.rs generated match table of embedded narrator MP3s
-    ui.rs            native HUD/map overlays/animations, camera, toasts, podium, screenshot hook
-    rng.rs, lib.rs
-  assets/            map.json, colors.json, config.json, fonts/*.ttf, narrator/*.mp3, narrator_voice.mp3
-  bridge/            optional Node TikTok LIVE bridge (tiktok-live-connector)
-  tests/             engine_checks.rs (Rust port of the web build's simulate.js checks)
-  scripts/build-windows.ps1
-  docs/              screenshots
+src/
+  main.rs         CLI flags, window, API thread, demo feed wiring
+  config.rs       embedded assets/config.json + external config.json + env overrides
+  pack.rs         the pack: mode switching, vote box, round counting, leaders card, rendering glue
+  api.rs          localhost JSON control API (std::net only, 127.0.0.1)
+  audio.rs        procedural 48 kHz stereo SFX, master mixer, narrator hook
+  narrator.rs     Territory Wars announcer (baked clips + KIE fallback)
+  narrator_clips.rs  generated table of embedded narrator MP3s
+  demo.rs         Territory Wars fake crowd (joins, likes, gifts, bot chatter)
+  cw.rs           Crossword state: board, clues, guesses, scores, phase clock
+  cw_gen.rs       criss-cross generator (11 x 11, up to 12 entries)
+  xs.rs           Word Finder state: grid, hidden words, found words, scores
+  xs_gen.rs       word search generator (11 x 11, 8 to 10 words)
+  words.rs        word bank shared by both word games
+  engine.rs       Territory Wars simulation (states, fronts, strikes, gifts, wins)
+  ui.rs           Territory Wars HUD, map overlays, camera, toasts, podium, screenshot hook
+  gpu.rs, map.rs  wgpu county-map compositor, map geometry, name parsing
+  map_*.wgsl      fill and textured-quad shaders
+  wins.rs         Territory Wars daily wins persistence (data/wins.json)
+  ring/
+    mod.rs        re-exports Show
+    show.rs       running show: match flow, chat/events in, moves/sound/names out, save file, demo crowd
+    rules.rs      match rules and league records, no drawing/sound/network
+    chat.rs       comment -> side, move or vote (typos, styled letters, several languages)
+    stage.rs      the 1080 x 1920 picture: versus screen, scoreboard, signs, names, winner
+    arena.rs      ring, ropes, cage and the camera that follows both wrestlers
+    body.rs, pose.rs  16 wrestlers as 3D meshes, every move as key poses
+    canvas.rs, gpu.rs 2D canvas with distance-field lettering, one 4x MSAA pass
+    flat.wgsl, body.wgsl
+    sound.rs      synthesized music and effects, recorded announcer, live mix with ducking
+    viewers.rs    display-safe names and background profile photos
+  rng.rs, lib.rs
+assets/
+  config.json     embedded default config
+  map.json, colors.json   US counties/states and palette
+  fonts/          bundled fonts
+  narrator/, narrator_voice.mp3  Territory Wars announcer clips
+  ring/           portraits, icons, arena, announcer, fonts, wrestlers/
+bridge/           TikTok and Twitch chat connectors (Node.js)
+scripts/          Windows build helper and go-live launchers
+docs/             this file and media/ (screenshots, demo.gif, demo.mp4)
 ```
 
-## Audio
+## How the pack runs
 
-Every game event has a layered 48 kHz stereo effect, synthesised at startup in `audio.rs`. `rodio`/`cpal` mixes them and the narrator clips on one output stream through an in-memory `SamplesBuffer` cache; a missing sound card or audio server simply disables audio and the game keeps running.
+- **Modes.** `LivePackApp.mode` is an index: 0 Crossword, 1 Word Finder, 2 Territory Wars, 3 Ring
+  Royale (`RING` in `pack.rs`). Only one game is ticked and drawn at a time; the others keep their
+  state in memory.
+- **Starting game.** `PACK_START_MODE=0..3` picks the opening mode. Default is **2 (Territory Wars)**.
+- **Rounds and the vote.** Each finished round calls `count_round`. After `PACK_ROUNDS` (default 2)
+  rounds the vote box opens with A/B/C/D. A round is: a new crossword board (0), a new word-finder
+  board (1), a new Territory Wars round number (2), or a finished Ring Royale match (3).
+- **Vote box.** `VOTE_MS` is 20 seconds (`PACK_VOTE_SECONDS` overrides, minimum 3). Votes are keyed
+  by user id, so a new vote replaces the old one. A tie goes to the lowest option key. With no
+  votes the current game stays. The winner starts fresh: new board, or the next Ring Royale match.
+- **Skipping.** `POST /api/demo/skip` finishes an active vote, jumps Ring Royale to the bell / end of
+  match / next match, or forwards the skip to Territory Wars.
+- **Ring Royale warm-up.** While chat votes, Ring Royale prepares art and sound on background
+  threads. If its graphics card refuses it, the vote continues with three games and the reason is
+  written to `data/ring-royale.error.txt`.
+- **Late votes.** For 12 seconds after a vote closes, a lone `A` to `D` or `1` to `4` is ignored,
+  because `B` also means the blue corner.
+- **Leaders card.** Crossword and Word Finder show the top 5 card on a solved or timed-out board.
+  Ring Royale has its own winner screen; Territory Wars has the podium.
 
-- Round and battle start, round end / winner, elimination, revive, shield, blocked nuke, capture (three pitched variants, throttled), milestone chimes, join and state claimed, small / medium / large gift, saved gift, general notice, heart-like ticks (throttled) and the final ten-second countdown ticks.
-- Jet and nuke launches and impacts each have their own whoosh and blast; nukes add a long sub-bass rumble and reverb tail.
-- Each effect is built from layered oscillators, filtered noise, ADSR envelopes, stereo panning, warm saturation and a small feedback-comb/allpass reverb. Buffers are peak-normalised and played with per-event gain into a master mixer.
-- Config: `audio.enabled` and `audio.volume` in `config.json`. Environment overrides: `TW_MUTE=1`, `TW_VOLUME=0.8`. `TW_AUDIO_DEBUG=1` prints device status and effect statistics.
-- Build dependency: Linux needs ALSA development headers (`libasound2-dev`); Windows uses WASAPI through `cpal` with no extra packages.
+### Test and demo env switches
 
+| Variable | Effect |
+| --- | --- |
+| `PACK_START_MODE` | 0 Crossword, 1 Word Finder, 2 Territory Wars (default), 3 Ring Royale |
+| `PACK_ROUNDS` | Rounds before the vote (default 2) |
+| `PACK_VOTE_SECONDS` | Vote box duration in seconds (default 20, minimum 3) |
+| `PACK_ROUND_SECONDS` | Round length for Crossword, Word Finder and Ring Royale matches |
+| `RING_SAVE_FILE` | Move the Ring Royale save file |
+| `LIVE_PACK_WINDOW`, `TW_WINDOW_POS` | Initial window size (`576x1024`) and position (`x,y`) |
 
-### Narrator
+## Game 1: Crossword (`cw.rs`, `cw_gen.rs`)
 
-A dramatic male announcer comments on events in short human-voice clips capped at six seconds. The clips are generated with KIE Seed Audio 1.5 (`bytedance/seed-audio-1-5-text-to-audio`, the model enabled for the account) using one reference voice (`assets/narrator_voice.mp3`), then embedded as compact mono MP3s in `src/narrator_clips.rs` so playback is instant.
+- One board at a time on an 11 x 11 grid, up to 12 interlocking entries with clues
+  (`cw_gen.rs`, word bank in `words.rs`).
+- Round clock is 5 minutes (`ROUND_TIME`), then a 15 second countdown to the next board.
+- Chat text is normalised (`normalize_word`) and matched against unsolved entries. A correct answer
+  fills the cells, scores a point for the viewer and shows the solver on the board.
+- `demo_step` lets `--demo` solve one entry at a time. One new board is one pack round.
+- `snapshot()` returns `phase` (`play`/`solved`/`timeup`), `time_left`, `countdown`, `grid`,
+  `entries`, `scores` and `recent` for the UI and the API.
 
-- `narrator.rs` looks up the event line in the baked library first, then the local cache (`~/.cache/territory-wars/narrator`), then falls back to live KIE generation with the reference voice. Live generation runs in its own thread and never blocks the baked clips.
-- Procedural effects duck to 38% while a narrator line is playing. Voice clips are soft-compressed so they stay clear over the action.
-- Phrasing rotates by event and state, including adjacent-state pair lines (for example "California has succumbed to Nevada"), attack pair lines generated on demand and cached, join, revive, elimination and capture variants.
-- `KIE_API_KEY` is read from the environment, `./.env`, or `~/.hermes/.env`. It is only needed for the live fallback; the baked library works offline.
-- Environment: `TW_NARRATOR=0` disables the narrator, `TW_NARRATOR_VOLUME` scales it (default 1.0), `TW_NARRATOR_MIN_GAP_MS` sets minimum spacing (default 2000), `TW_NARRATOR_CACHE` overrides the cache directory, `TW_NARRATOR_DEBUG=1` logs queueing, baked hits, generation, cache hits and playback.
-- Rebuilding the clip library: generate each phrase with the reference voice through KIE, trim/encode to mono 64 kbps MP3 into `assets/narrator/`, then regenerate `src/narrator_clips.rs`.
+## Game 2: Word Finder (`xs.rs`, `xs_gen.rs`)
 
-The game logic (`engine.rs`) knows nothing about sockets, windows, HTTP or TikTok. Viewer actions come in as plain JSON objects: `chat`, `like`, `gift`, or a director `join`. Anything that can POST JSON can drive the game.
+- An 11 x 11 letter grid hides 8 to 10 words placed in 8 directions (`xs_gen.rs`).
+- Same 5 minute clock and 15 second countdown as Crossword.
+- Chat text is normalised and looked up in the hidden word list. A found word lights up its cells
+  and scores a point; the count above the board ticks down.
+- `demo_step` finds one hidden word at a time.
+- `snapshot()` returns `phase`, `time_left`, `countdown`, `grid`, `entries`, `scores`, `recent` and
+  `remaining`.
 
-## Quick start on Linux
+## Game 3: Territory Wars (`engine.rs`, `ui.rs`, `gpu.rs`)
 
-Requirements: a Rust toolchain plus the usual desktop libraries for `winit`/`wgpu` (X11 or Wayland, Vulkan or OpenGL ES) and ALSA headers for audio playback. On Ubuntu 24.04 this is typically `libxkbcommon-dev`, `libwayland-dev`, `libx11-dev`, `libxcursor-dev`, `libxi-dev`, `libxrandr-dev`, `libasound2-dev`, `libvulkan1` / Mesa.
+The original game in the pack, and the largest. A 51-state (50 + DC), 3,140-county US map where
+viewers comment a state to join and armies grind county by county.
 
-```bash
-cd territory_wars_state_of_emergency
-cargo run --release -- --demo --fast
+- **Phases:** mustering (`musteringSeconds`, default 8), battle (`roundSeconds`, default 300), ended /
+  podium (`endCountdownSeconds`, default 20). `--fast` shortens all three for testing.
+- **Joining:** a state name or uppercase two-letter abbreviation claims the state and its home
+  counties, and adds `join.troopsPerJoin` troops per additional joiner up to `join.maxTroops`.
+- **Fronts:** each front is a queue of adjacent enemy or neutral counties. Capture chance per second
+  scales with the squared attacker/defender troop ratio; both sides lose troops per step. Limits:
+  `battle.maxFronts`, `maxFrontsPerAttacker`, `maxFrontsPerDefender`. Special `airRoutes` (Alaska to
+  Washington, Hawaii to California) let those states fight across the map.
+- **Likes:** `likes.troopsPerLike` troops per heart, plus `heartMilestones` (default: every 100
+  hearts adds 100 troops, every 5,000 hearts launches a nuke). `likes.commentLikes` gives a repeat
+  state comment from an existing joiner like-equivalent credit.
+- **Gifts:** classified by name first, then coin value.
+  - Small (Rose, TikTok; up to 19 coins): troops and revives an eliminated state.
+  - Medium (Paper Crane, Donut; 20 to 99 coins): troops, a timed shield wall and a jet strike.
+  - Large (Galaxy, Rocket; 100+ coins): troops and a nuke, or blocks one inbound to that state.
+  - Gifts from viewers without a state, or sent between rounds, are banked and applied on join.
+- **Strikes:** jets (`strikes.jet`) and nukes (`strikes.nuke`) capture counties for the launcher.
+- **Winning:** most counties at the end of battle, ties broken on troops. The podium shows the top
+  three contributors. Daily wins persist in `data/wins.json` (`TW_WINS_FILE` overrides).
+- **Rendering:** one indexed triangle mesh for the counties, an owner-id lookup texture and a small
+  colour uniform (`gpu.rs`, `map_*.wgsl`). HUD, units, FX and podium are painted with `egui::Painter`.
+- **Narrator:** `narrator.rs` plays baked announcer clips (`narrator_clips.rs`), falls back to the
+  local cache (`~/.cache/territory-wars/narrator`) and then live KIE Seed Audio generation using
+  `assets/narrator_voice.mp3`. `KIE_API_KEY` is only needed for the live fallback.
+- **Demo crowd:** `demo.rs` joins states, likes, sends gifts, banks a late gift and can chatter
+  (`demo.chatEverySeconds`).
+
+## Game 4: Ring Royale (`src/ring/`)
+
+A wrestling tournament that chat fights by typing RED or BLUE. The pack only talks to `ring::Show`:
+`enter`, `leave`, `action`, `advance`, `draw`, `skip`, `snapshot`, `prepare`, `reopen`, `refused`.
+
+```
+src/ring/
+  show.rs            running show, match flow, chat and events in, moves, sound and names out, save file, demo crowd
+  rules.rs           match rules and league records, no drawing, sound or networking
+  chat.rs            turns a comment into a side, a move or a vote (typos, styled letters, a few languages)
+  stage.rs           the 1080 x 1920 picture: versus screen, scoreboard, signs, names, winner
+  arena.rs           ring, ropes, cage and the camera that follows both wrestlers
+  body.rs, pose.rs   the 16 wrestlers as 3D meshes, and every move as key poses
+  canvas.rs, gpu.rs  small 2D canvas with distance-field lettering, drawn with the wrestlers in one 4x MSAA pass
+  sound.rs           synthesized music and effects, the recorded announcer, and a live mix with ducking
+  viewers.rs         names fit for a public screen, and profile photos loaded in the background
+assets/ring/         portraits, icons, arena, two fonts, the announcer recording, wrestlers/
 ```
 
-- `--demo` adds fake viewers, likes and gifts.
-- `--bots` (alias `--live-bots`) adds a smaller, slower fake crowd for going live; use it alongside the TikTok bridge so early arrivals see action. Bots wait for mustering to end and start joining once the battle timer begins, then trickle in over the first four seconds. Preset pacing: 12 initial bots, 1 late join every 24s, 8 likes/s, bot state comments every 9s, gifts at 35s/60s/120s. Real viewer actions count normally in the same round.
-- `--fast` uses a short test round (2 s muster, 75 s battle, 8 s podium, 3 s demo join cadence).
-- Without `--demo` or `--bots`, the game starts empty, showing the gray map and "COMMENT YOUR STATE TO JOIN".
+- **Bell:** every match opens with a 30 second pick screen (`Show::pick_time`). Chat picks a corner
+  or a wrestler; the bell rings when the countdown ends. Picks stop counting while chat votes.
+- **Cheering:** after picking a corner, every comment is a cheer (throttled to one per 0.35 seconds
+  per viewer). Cheers fill the corner's finisher bar; a full bar fires the wrestler's finisher.
+- **Moves cost Ring Coins** (`rules.rs::Move::cost`): SLAP 10, BLOCK 15, DROPKICK 25, SLAM and HEAL
+  50, REVERSE 75, FINISHER 150, SAVE 200, TAG free. Coin income: 100 on joining, 200 per new day, 25
+  per match joined, 50 for a win, 100 every 5th match, 50 for corner MVP. `COINS` shows a balance.
+- **Hype:** likes/taps feed a shared hype meter (`tap`); a full meter starts a 15 second surge where
+  every cheer counts double. Taps from viewers without a corner do not score.
+- **Pins:** at zero HP a pin starts and the pinned corner must cheer the count out; `KICK OUT` /
+  `GET UP` are free cheers, `SAVE`/`HEAL` are paid options.
+- **Chat commands:** `RED`/`BLUE` or a wrestler name, move names and synonyms, `KICK OUT`, `COINS`,
+  `VOTE 1..3`, `CLUB 1..16`, `ALT n`/`HOME n` (gear votes). Matching folds styled and accented
+  letters and accepts a few languages (`chat.rs`).
+- **Tournaments:** `classic`, `cage`, `tag` and `royale`, rotating after each final when
+  `ring.rotateTournaments` is on. 16 wrestlers, a bracket, a champion and a title history.
+- **Gifts are cosmetic here:** `show.rs` handles `chat`, `like`, `follow`, `subscribe` and `share`
+  events; `gift` events fall through and change nothing.
+- **Save file:** `data/ring-royale.json` beside the executable (`RING_SAVE_FILE` overrides). Holds
+  the bracket, records, fans and Ring Coins, capped at 4000 fans. A demo never reads or writes it.
+  A damaged file is kept as `ring-royale.damaged.json`. Saves are atomic (temp + rename) and happen
+  at match end, on leave, every 20 seconds while dirty, and on drop.
+- **Host:** the bridges mark the streamer's own events with `"host": true`; Ring Royale skips those.
 
-Normal stream run:
+`cargo test ring::` covers comment reading, match rules, names and photos. `cargo test pack::` covers
+the vote helpers.
 
-```bash
-cargo run --release -- --demo                 # demo crowd, standard 5-minute round
-cargo run --release -- --port 4131            # real viewers through the TikTok bridge
-```
+## Shared systems
 
-The local control API listens on `127.0.0.1:4131` by default. The older Node build uses 4130, so both can run side by side.
+### Config
 
-## Windows 11
+Defaults live in `assets/config.json` and are embedded in the binary. The app deep-merges the first
+external `config.json` it finds: `$TW_CONFIG`, then `./config.json`, then beside the executable, then
+two levels above it. Environment overrides apply last.
 
-### Option A: build on Windows 11 (recommended)
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `roundSeconds` | 300 | Territory Wars battle length |
+| `musteringSeconds` | 8 | Territory Wars lobby before battle |
+| `endCountdownSeconds` | 20 | Territory Wars podium / reset |
+| `join.baseTroops`, `join.troopsPerJoin`, `join.maxTroops` | 1200, 220, 500000 | Troops on claim, per extra joiner, cap |
+| `join.minHomeCells` | 2 | Foothold cells when joining a partly eaten state |
+| `battle.maxFronts`, `maxFrontsPerAttacker`, `maxFrontsPerDefender` | 9, 3, 3 | Front limits |
+| `battle.spawnIntervalMs`, `frontMaxSeconds`, `captureSpeed`, `lossFactor` | 700, 14, 0.42, 0.05 | Front pacing and attrition |
+| `battle.attackerWeightPower`, `enemyTargetWeight`, `neutralTargetWeight` | 1.35, 1.35, 0.9 | Attacker and target weights |
+| `battle.jetFrontChance`, `jetFrontSpeedMultiplier`, `jetFrontCells` | 0.06, 1.9, 3 | Jet-front behaviour |
+| `battle.cameraHoldSeconds`, `battle.airRoutes` | 7, AK-WA and HI-CA | Camera hold and special routes |
+| `likes.troopsPerLike`, `likes.commentLikes`, `likes.heartMilestones` | 1, 50, 100 hearts and 5000 hearts | Like rules |
+| `gifts.small`, `gifts.medium`, `gifts.large` | see file | Gift names, coin bands, troops and effects |
+| `strikes.jet`, `strikes.nuke` | see file | Flight time, damage, captures, radius |
+| `demo.*` | see file | Demo crowd pacing, including `demo.chatEverySeconds` |
+| `tiktok.username` | empty | Default channel name for the bridge |
+| `audio.enabled`, `audio.volume` | true, 0.85 | Master sound switch and volume |
+| `ring.matchSeconds` | 90 | Ring Royale match clock |
+| `ring.streamDelaySeconds` | 5 | How far viewers are behind; pins stay open longer on a slow stream |
+| `ring.tournament` | classic | `classic`, `cage`, `tag` or `royale` for a new league |
+| `ring.rotateTournaments` | true | Move to the next tournament type after every final |
+| `ring.musicVolume`, `ring.announcerVolume` | 0.5, 0.65 | Ring Royale mix, on top of `audio.volume` |
+| `ring.nextShow` | empty | Shown on the ring, for example `Friday 8 PM ET` |
 
-1. Install Rust from <https://rustup.rs>. Accept the default **MSVC** toolchain. If Visual Studio Build Tools are not already present, the installer offers to install the C++ build tools; accept.
-2. Open PowerShell in this folder and run the helper, or plain cargo:
+Environment: `ROUND_SECONDS`, `MUSTER_SECONDS`, `END_COUNTDOWN_SECONDS`, `TIKTOK_USERNAME`,
+`TW_CONFIG`, `TW_WINS_FILE`, `TW_WINDOW`, `TW_WINDOW_POS`, `TW_MUTE`, `TW_VOLUME`, plus the pack and
+ring variables above.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\build-windows.ps1 -Test -Package
-# or
-cargo test
-cargo build --release
-.\target\release\territory-wars.exe --demo
-```
+### Audio
 
-The script copies a ready-to-run folder to `dist\territory-wars-windows-x64\` (exe, optional `config.json`, `README-WINDOWS.txt`) and, with `-Package`, zips it to `dist\territory-wars-windows-x64.zip`. Add `-RunDemo` to launch it at the end. The exe is a GUI subsystem release binary, so it opens without a console window. Use a debug build (`cargo run`) if you want to see startup logs.
+`audio.rs` synthesises every shared effect at startup as 48 kHz stereo buffers (capture blips, round
+fanfare, countdown ticks, join and state sounds, gifts, notice, narrator ducking). `rodio`/`cpal`
+mixes them through an in-memory `SamplesBuffer` cache. A missing sound card simply disables audio.
+Ring Royale has its own synthesized soundtrack and ring effects in `src/ring/sound.rs`, including the
+recorded announcer in `assets/ring/announcer.mp3`.
 
-For OBS, add a **Window Capture** or **Game Capture** source for the Territory Wars window, or use **Display Capture** on a 576 x 1024 vertical monitor. The stage stays 9:16 at any window size.
+Territory Wars narrator: baked clips are generated with KIE Seed Audio 1.5 using
+`assets/narrator_voice.mp3` and embedded in `narrator_clips.rs`. Live generation runs in its own
+thread, `KIE_API_KEY` is read from the environment, `./.env` or `~/.hermes/.env`.
+`TW_NARRATOR=0`, `TW_NARRATOR_VOLUME`, `TW_NARRATOR_MIN_GAP_MS`, `TW_NARRATOR_CACHE` and
+`TW_NARRATOR_DEBUG=1` tune or silence it.
 
-### Option B: cross-compile the Windows exe from Linux (what was verified here)
+### Local control API
 
-```bash
-rustup target add x86_64-pc-windows-gnu
-cargo install cargo-zigbuild
-# install Zig 0.13 (or newer) so `zig` is on PATH, then:
-cargo zigbuild --target x86_64-pc-windows-gnu --release
-```
-
-Output: `target/x86_64-pc-windows-gnu/release/territory-wars.exe`.
-
-### What has been verified for Windows
-
-- **Physical Windows 11:** the released `territory-wars.exe` was run on a real Windows 11 machine and worked: the full window UI rendered and the game ran normally.
-- `cargo zigbuild --target x86_64-pc-windows-gnu --release` links a real PE32+ x86-64 Windows GUI executable, and that .exe was also verified under Wine on Linux:
-  - `--headless --demo --fast --seconds 100` completed round 1, started round 2, and produced captures, strikes and a winner.
-  - The full window UI launched under Xvfb + Wine and rendered the top banner, status row, matchup, map, leaderboard, feed, hearts & gifts legend and ticker correctly (screenshot: `screenshot-windows.png`).
-- A GitHub Actions workflow (`.github/workflows/windows.yml`) runs `cargo test --locked`, `cargo build --release --locked`, a headless demo smoke test and packages the portable folder on `windows-latest`.
-
-Build note: the downloadable Windows exe is cross-compiled from Linux with Zig. Building from source on Windows 11 uses `scripts\build-windows.ps1` (or plain `cargo build --release`) with the default Rust MSVC toolchain. On Linux, a bare `cargo check --target x86_64-pc-windows-msvc` stops at `ring`'s build script because `lib.exe` is absent; that does not affect Windows builds, where the MSVC prerequisites supply it. If MSVC linking ever fails on a Windows machine, `rustup toolchain install stable-gnu` followed by `cargo build --release` is a drop-in fallback.
-
-### Windows details
-
-- The release exe is built with `windows_subsystem = "windows"` (no console). `--headless` still works; read its effect through the exit code or run from the API.
-- Everything the game needs (map, fonts, default config) is embedded in the exe. `config.json` beside the exe is optional.
-- Daily wins are written to `data\wins.json` next to the exe. Set `TW_WINS_FILE` to override.
-- `--size 576x1024` is the default window. On a 1080p laptop use `--size 432x768`; the stage simply scales.
-- The local API binds `127.0.0.1` only.
-
-## Playing with real TikTok LIVE
-
-The TikTok dependency stays outside the game binary. The bridge uses `tiktok-live-connector`, normalises each event and POSTs actions to the native app.
-
-```bash
-cd bridge
-npm install
-node tiktok-bridge.mjs --user YOUR_TIKTOK_HANDLE --api http://127.0.0.1:4131
-```
-
-- Chat comment: state name or abbreviation (for example `Texas`, `texas`, `TX`, `I'm from New York!`). Two-letter tokens only count when they are uppercase (plus a message that is exactly two letters in any case), so `ok` joins Oklahoma while `I am in love` joins nothing.
-- One state per viewer per round. Joining an already claimed state adds troops instead.
-- Hearts (likes) follow the on-screen legend: every heart adds 1 troop to the liker's state, every 100 hearts adds 100 more troops, and every 5,000 hearts launches a nuke for that state (or the land leader if the liker has no state).
-- Gifts are classified by name first, then by coin value. **Rose** (small) adds troops and revives an eliminated state. **Paper Crane** (medium) adds troops, raises a shield wall and sends a jet strike. **Galaxy** (large) adds troops and either launches a nuke or blocks one already inbound to the state. Gifts from viewers with no state, or sent between rounds, are banked and applied when they join.
-- The **HEARTS & GIFTS LEGEND** under the top banner is generated from config, so it always matches what the engine awards.
-- Avatar images load from the URL supplied by the bridge; until one has loaded (or if the network blocks it) the UI shows a coloured initials disc.
-
-The bridge self-test checks normalisation without a TikTok connection:
-
-```bash
-cd bridge && npm install && npm run self-test
-```
-
-## Local control API
-
-Bound to `127.0.0.1`, JSON in and out, `Cache-Control: no-store`.
+Bound to `127.0.0.1`, JSON in and out, `Cache-Control: no-store`. Default port 4135 (`--port N`).
 
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/health` | `{"ok":true}` |
-| GET | `/api/state` | Latest snapshot (owners, states, attacks, featured, strikes, likes, feed, wins, events, popups) |
+| GET | `/api/state` | Latest pack snapshot: `mode`, `mode_index`, `rounds_in_mode`, `rounds_per_game`, `vote`, `game` |
 | GET | `/api/config` | Effective config as camelCase JSON |
-| POST | `/api/action` | Normalised viewer action (see below) |
-| POST | `/api/demo/join` | `{ "name": "Demo Viewer", "state": "Texas" }` sends a chat join |
-| POST | `/api/demo/like` | `{ "name": "Demo Viewer", "count": 10 }` |
-| POST | `/api/demo/gift` | `{ "name": "Demo Viewer", "coins": 50, "giftName": "Donut" }` |
-| POST | `/api/demo/skip` | Skip the current phase (mustering to battle, battle to podium, podium to next round) |
+| POST | `/api/action` | Normalised viewer action (chat, like, gift, follow, share, subscribe) |
+| POST | `/api/demo/join` | `{ "name": "Maya R.", "state": "Texas" }` sends a chat join |
+| POST | `/api/demo/like` | `{ "name": "Maya R.", "count": 10 }` |
+| POST | `/api/demo/gift` | `{ "name": "Maya R.", "coins": 50, "giftName": "Donut" }` |
+| POST | `/api/demo/skip` | Finish the vote or jump the active game ahead |
+
+Action shape:
+
+```json
+{"type":"chat","user":{"id":"u-1","name":"Maya R.","avatar":"https://example.com/a.jpg"},"text":"RED"}
+{"type":"like","user":{"id":"u-1","name":"Maya R."},"count":12}
+{"type":"follow","user":{"id":"u-1","name":"Maya R."}}
+```
+
+`follow`, `share` and `subscribe` are shout-outs only. `user.handle` is optional and is used when a
+nickname has no characters the fonts can draw. The `game` object is the active game's snapshot:
+Territory Wars, Crossword/Word Finder or Ring Royale fields depending on `mode`.
+
+### Bridges
+
+- `bridge/tiktok-bridge.mjs --user YOUR_HANDLE [--api URL]` uses `tiktok-live-connector`, normalises
+  events to the action JSON above and POSTs them to the app. `--self-test` checks normalisation
+  without a connection. Host chat activity: `--host-state Texas` (or `TW_HOST_STATE` in
+  `bridge/host.env`), routed through Meuler Stream Server when `MEULER_URL` is set, otherwise through
+  `tiktok-live-connector` `sendMessage` with `TIKTOK_SESSION_ID` and `TIKTOK_TARGET_IDC`.
+- `bridge/twitch-bridge.mjs --channel YOUR_CHANNEL` reads chat over anonymous IRC, or over EventSub +
+  Helix when `TWITCH_CLIENT_ID` is set in `bridge/host.env` (first run does the device-code flow and
+  stores `bridge/twitch-token.json`). `--irc` forces IRC, `--dry` prints without posting,
+  `--self-test` checks normalisation.
+
+#### Meuler Stream Server
+
+[Meuler Stream Server](https://github.com/OnlineTechSupportBiz/meuler-stream-server) is the standalone
+browser-based host activity server. It runs Scrapling's stealth Chromium with a persistent profile,
+opens TikTok login for one manual sign-in, saves `data/session.json` (and the profile), and exposes
+`GET /status`, `POST /login`, `POST /activity`, `POST /chat`, `POST /like` on `127.0.0.1:4195`.
+`POST /activity` accepts `{text, likes}`, enforces a minimum gap with jitter and performs mouse-moved
+like clicks plus chunked human-speed chat typing. Set `MEULER_URL=http://127.0.0.1:4195` in
+`bridge/host.env` to route host activity through it.
+
+#### Host activity in the bridge
+
+`bridge/tiktok-bridge.mjs --host-state Texas [--host-every 45]` (or `TW_HOST_STATE` in
+`bridge/host.env`) posts that state name to the LIVE chat on a timer after connecting. Without
+Meuler it uses `tiktok-live-connector` `sendMessage`, which needs a `session` cookie bundle and an
+Euler Stream key with send-chat access (`EULER_SIGN_API_KEY`). `bridge/host.env` is loaded
+automatically if present and is gitignored. The connector exposes sending chat only; likes are
+receive-only. Each post echoes back through the chat listener and reaches the app as a normal
+comment.
+
+## Build
+
+### Linux
+
+Requirements: Rust 1.81+ plus the desktop dev packages for `winit`/`wgpu` and audio:
+`libxkbcommon-dev`, `libwayland-dev`, `libx11-dev`, `libxcursor-dev`, `libxi-dev`,
+`libxrandr-dev`, `libasound2-dev`, and Vulkan/Mesa.
 
 ```bash
-# join as a viewer with an avatar
-curl -s -X POST http://127.0.0.1:4131/api/action -H 'content-type: application/json' -d '{
-  "type":"chat",
-  "user":{"id":"u-1","name":"Maya R.","avatar":"https://example.com/avatar.jpg"},
-  "text":"Texas"
-}'
-
-# jump to the podium in demo testing
-curl -s -X POST http://127.0.0.1:4131/api/demo/skip
+cargo build --release
+cargo test
+./target/release/live-game-pack --demo
 ```
 
-Director-only actions (`join`) are not exposed as chat text; chat text only joins by state name. `type:"join"` with a numeric `state` index is available for custom controllers.
+### Windows
 
-## Game model in one minute
+On Windows 11 with the default MSVC toolchain:
 
-- The map is 51 states (50 + DC) and 3,140 counties. Each county has an owner (neutral, or a state index).
-- Joining a neutral state claims its home counties, gives base troops, and seizes up to `minHomeCells` home counties if an enemy already ate part of it. Joining an eliminated state is refused until a small gift revives it.
-- Troops fight on fronts. A front is a queue of adjacent enemy or neutral counties. Both sides lose troops every step; the capture probability per second depends on the attacker/defender troop ratio squared, so a much bigger army takes land quickly and even fights grind. Each captured county becomes a stepping stone for the next push, which is how empires grow past their own state lines.
-- Neutral counties have a small fixed defence. States that lose their last county are eliminated, and their fronts and strikes are removed.
-- Several fronts run at once (default max 9, at most 3 per attacker and 3 per defender), and attackers are drawn with a weight of `troops ^ attackerWeightPower`, favouring the strongest states. Enemy targets are weighted above neutral ones.
-- Special air routes (default Alaska to Washington and Hawaii to California) let those two states fight across the map.
-- A jet front, a Paper Crane jet strike, a 5,000-heart nuke and a Galaxy nuke all capture counties for the launching state. A nuke can be blocked by a Galaxy from its target state, and shields cut incoming defence and capture speed.
-- At the end of battle the state with the most **counties** wins, not the most troops. Ties break on troops. The podium lists the top three contributors by points, counts down and resets the map for the next round. Daily wins survive restarts in `data/wins.json`.
-
-## Config
-
-Defaults come from `assets/config.json`, embedded in the binary. The app then deep-merges the first external `config.json` it finds: `$TW_CONFIG`, then `./config.json`, then beside the executable, then two levels above it (useful when running from `target/release`). Environment overrides apply last.
-
-| Key | Default | Meaning |
-| --- | --- | --- |
-| `roundSeconds` | 300 | Battle duration (seconds) |
-| `musteringSeconds` | 8 | Opening lobby before the battle |
-| `endCountdownSeconds` | 20 | Podium / reset countdown |
-| `join.baseTroops`, `join.troopsPerJoin`, `join.maxTroops` | 1200, 220, 500000 | Troops on claiming a state, extra per additional joiner, cap |
-| `join.minHomeCells` | 2 | Foothold cells when joining a partly eaten state |
-| `battle.maxFronts`, `maxFrontsPerAttacker`, `maxFrontsPerDefender` | 9, 3, 3 | Concurrency limits |
-| `battle.spawnIntervalMs`, `frontMaxSeconds`, `captureSpeed`, `lossFactor` | 700, 14, 0.42, 0.05 | Front pacing and attrition |
-| `battle.attackerWeightPower`, `enemyTargetWeight`, `neutralTargetWeight` | 1.35, 1.35, 0.9 | Attacker/target selection weights |
-| `battle.jetFrontChance`, `jetFrontSpeedMultiplier`, `jetFrontCells` | 0.06, 1.9, 3 | Jet-front behaviour |
-| `battle.cameraHoldSeconds` | 7 | How long the camera stays on a featured fight |
-| `battle.airRoutes` | AK-WA, HI-CA | Special adjacent pairs |
-| `likes.troopsPerLike` | 1 | Troops per heart |
-| `likes.commentLikes` | 50 | Like-equivalent value of a repeated state comment from a viewer who already joined |
-| `likes.heartMilestones` | every 100: +100 troops; every 5000: nuke | Heart milestones, each with its own meter |
-| `gifts.small.names`, `maxCoins`, `troops`, `reviveCells`, `reviveTroops` | Rose, TikTok; 19, 700, 6, 900 | Small gift (revive) |
-| `gifts.medium.names`, `minCoins`, `maxCoins`, `troops`, `shieldSeconds`, `shieldDefenseBoost`, `shieldSlow` | Paper Crane, Donut; 20, 99, 1400, 24, 1.8, 0.35 | Medium gift (shield + jet) |
-| `gifts.large.names`, `minCoins`, `troops` | Galaxy, Rocket; 100, 2600 | Large gift (nuke or counter) |
-| `strikes.jet` | flight 2.8 s, damage 520, captures 3, radius 95 | Jet strike |
-| `strikes.nuke` | flight 6 s, damage 200 + 25% of troops, captures 8, radius 125 | Nuke |
-| `demo.*` | see file | Demo crowd behaviour (including `demo.chatEverySeconds` for bot state comments; 0 disables) |
-| `audio.enabled`, `audio.volume` | true, 0.85 | Master sound switch and volume (0.0 to 1.5) |
-
-Environment variables: `ROUND_SECONDS`, `MUSTER_SECONDS`, `END_COUNTDOWN_SECONDS`, `TIKTOK_USERNAME`, `TW_CONFIG`, `TW_WINS_FILE`, `TW_WINDOW` (for example `540x960`), `TW_WINDOW_POS` (`x,y`), `TW_MUTE` (`1`), `TW_VOLUME` (0.0 to 1.5), and the test/screenshot helpers below. Runtime flags win where they overlap.
-
-## CLI and environment helpers
-
-```
-territory-wars [--demo|--bots] [--fast] [--port N] [--size WxH] [--no-api]
-             [--headless] [--seconds N]
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\build-windows.ps1 -Test -Package
 ```
 
-| Variable | Effect |
-| --- | --- |
-| `TW_WINDOW`, `TW_WINDOW_POS` | Initial window size and top-left position |
-| `TW_CONFIG`, `TW_WINS_FILE` | External config and wins file paths |
-| `TW_SCREENSHOT`, `TW_SCREENSHOT_DELAY`, `TW_EXIT_AFTER_SHOT` | Save a PNG of the window after N seconds (default 8), then optionally close. Used for the docs captures. |
-| `TW_BENCH` | Run N frames, print average frame CPU and draw time, then close |
-| `TW_MUTE`, `TW_VOLUME` | Mute audio, or override the master volume (0.0 to 1.5) |
-| `TW_AUDIO_DEBUG` | Print sound card status, effect durations, peaks and render time at startup |
-| `TW_NARRATOR`, `TW_NARRATOR_VOLUME`, `TW_NARRATOR_MIN_GAP_MS`, `TW_NARRATOR_CACHE`, `TW_NARRATOR_DEBUG` | Narrator switch, volume, spacing, cache directory and debug log |
+The script builds `target\release\live-game-pack.exe`, copies the portable folder to
+`dist\live-game-pack-windows-x64\` (exe, `config.json`, `README-WINDOWS.txt`, `LICENSE`, launchers,
+`bridge\`) and zips it to `dist\live-game-pack-windows-x64.zip` with `-Package`.
 
-Screenshots are taken with eframe's framebuffer screenshot command, so they are pixel-exact captures of the rendered window. For clean hero shots, use Xvfb at 1200 x 2000 with `--size 576x1024`.
+Cross-compiling from Linux (how the released zip is produced):
 
-## Verification log
-
-Run from `territory_wars_state_of_emergency/`:
-
-```text
-$ cargo test
-test result: ok. 6 passed; 0 failed
-
-$ ./target/release/territory-wars --headless --demo --fast --seconds 100
-headless 100s | round 2 | phase Battle | joined 19 | captures 255 | strikes 10 | eliminations 0 | winners today 1
-
-$ wine target/x86_64-pc-windows-gnu/release/territory-wars.exe --headless --demo --fast --seconds 100
-headless 100s | round 2 | phase Battle | joined 19 | captures 298 | strikes 10 | eliminations 0 | winners today 1
-
-$ node bridge/tiktok-bridge.mjs --self-test
-bridge self-test passed
-
-$ TW_BENCH=600 xvfb-run -s "-screen 0 1200x2000x24" ./target/release/territory-wars --demo --fast --size 576x1024
-bench: 600 frames in 23.59s (25.4 fps incl. vsync), update+cpu avg 0.63 ms, draw avg 0.44 ms
+```bash
+rustup target add x86_64-pc-windows-gnu
+cargo install cargo-zigbuild
+cargo zigbuild --target x86_64-pc-windows-gnu --release
 ```
 
-The benchmark ran on the software Vulkan renderer inside Xvfb (no GPU), which is why the frame rate reads 25 fps; CPU time per frame was 1.07 ms total (update plus draw), so a real GPU is not CPU-bound. A prebuilt Windows x64 zip of this build, including the exe, bridge files and batch launchers, is included at `dist/territory-wars-windows-x64.zip`; the unpacked copy used for the Wine checks above lives in `dist/territory-wars-windows-x64/`. Run the PowerShell helper with `-Package` to regenerate it on Windows.
+`zig` 0.13 or newer must be on PATH. Output:
+`target/x86_64-pc-windows-gnu/release/live-game-pack.exe`. The GitHub workflow
+`.github/workflows/windows.yml` runs tests, builds and packages on `windows-latest` with the MSVC
+toolchain.
 
-The Rust test suite (`tests/engine_checks.rs`) covers state-name parsing, one-state-per-viewer locking, late joiners getting a foothold, neutral and enemy captures, growing beyond home borders, simultaneous fronts, the 1-troop heart, the 100-heart troop bonus, the 5,000-heart nuke, gift classification by name (Paper Crane, Galaxy, Rose), medium shield/jet, banked large gifts, nuke blocking, between-round gift banking and round-two application, elimination and revive, land-based wins, the demo round and the reset. Invariants (land counts equal owned counties, living states own land, front targets are not owned by the attacker) are checked continuously during the long battle and demo tests.
+### Dist folders
+
+`dist/` holds the two portable releases:
+
+- `dist/live-game-pack-linux-x64/` + `dist/live-game-pack-linux-x64.tar.gz`
+- `dist/live-game-pack-windows-x64/` + `dist/live-game-pack-windows-x64.zip`
+
+Linux folder: `live-game-pack`, `config.json`, `README-LINUX.txt`, `LICENSE`, `bridge/`, and the
+shell launchers (`demo.sh`, `demo-ring-royale.sh`, `live-game-pack.sh`, `go-live.sh`,
+`go-live-twitch.sh`, `live-bots.sh`). Windows folder mirrors it with `.bat` launchers and `.exe`.
+
+## CLI
+
+```
+live-game-pack [--demo] [--fast] [--port N] [--size WxH] [--no-api]
+```
+
+- `--demo` fake crowd for every game.
+- `--fast` shorter rounds (Territory Wars 75 s battle / 2 s muster / 8 s podium, faster demo crowd).
+- `--port N` local API port (default 4135); `--no-api` disables it.
+- `--size 576x1024` window size.
+- `--bots`, `--headless` and `--seconds N` are accepted and currently do nothing; `--demo` drives
+  the fake crowd.
+
+Territory Wars screenshot/bench helpers still read `TW_SCREENSHOT`, `TW_SCREENSHOT_DELAY`,
+`TW_EXIT_AFTER_SHOT`, `TW_SCREENSHOT_MODE`, `TW_BENCH`, `TW_AUDIO_DEBUG`.
+
+## Media
+
+`docs/media/` is referenced by the README: `crossword.png`, `wordfinder.png`, `territory.png`,
+`ringroyale.png`, `vote.png`, `leaders.png`, `demo.mp4` and `demo.gif`. They are 576 x 1024 captures
+of the real build taken under Xvfb, not mockups:
+
+```bash
+Xvfb :99 -screen 0 1200x2000x24 &
+DISPLAY=:99 TW_MUTE=1 PACK_START_MODE=3 ./dist/live-game-pack-linux-x64/live-game-pack --demo --port 4211 &
+# still:  ffmpeg -f x11grab -video_size 576x1024 -i :99+0,0 -frames:v 1 out.png
+# video:  ffmpeg -f x11grab -framerate 30 -video_size 576x1024 -i :99+0,0 -t 20 -c:v libx264 -crf 18 out.mp4
+```
+
+Useful switches for timing: `PACK_START_MODE`, `PACK_ROUNDS`, `PACK_VOTE_SECONDS`,
+`PACK_ROUND_SECONDS`, `ROUND_SECONDS`, `MUSTER_SECONDS`. `POST /api/demo/skip` jumps phases.
 
 ## Notes and limitations
 
-- Remote avatars use `egui_extras` HTTP loaders (`ehttp`/`ureq`/`rustls`). They are best-effort: if an image is slow or unreachable the initials disc remains.
-- The initial window size is 576 x 1024. On a display shorter than that, pass `--size 432x768` or resize; the stage letterboxes inside the window.
-- The map base and line overlay are rendered once at 2x (2000 x 1240) on a worker-less startup path, then composited to a 2072 x 1664 offscreen texture each frame.
-- The original web build in `../territory_wars` is untouched and remains a useful reference and fallback.
-- Fonts: Barlow Condensed, Space Mono, Teko (SIL Open Font License 1.1). Map geometry: US Atlas counties/states as bundled in the parent project.
-
-## Meuler Stream Server
-
-[Meuler Stream Server](https://github.com/OnlineTechSupportBiz/meuler-stream-server) is the standalone browser-based host activity server. It runs Scrapling's stealth Chromium with a persistent profile, opens TikTok login for one manual sign-in, saves `data/session.json` (and the profile), and exposes `GET /status`, `POST /login`, `POST /activity`, `POST /chat`, `POST /like` on `127.0.0.1:4195`. `POST /activity` accepts `{text, likes}`, enforces a minimum gap with jitter and performs mouse-moved like clicks plus chunked human-speed chat typing. Set `MEULER_URL=http://127.0.0.1:4195` in `bridge/host.env` to route host activity through it; the bridge's `tiktok-live-connector` `sendMessage` path remains as a fallback.
-
-## Host activity in the bridge
-
-`bridge/tiktok-bridge.mjs --host-state Texas [--host-every 45]` (or `TW_HOST_STATE` in `bridge/host.env`) posts that state name to the LIVE chat on a timer after connecting. It uses `tiktok-live-connector` 2.6 `connection.sendMessage`, which needs a `session` cookie bundle (`TIKTOK_SESSION_ID` and `TIKTOK_TARGET_IDC`) and an Euler Stream key with send-chat access (`EULER_SIGN_API_KEY`). `bridge/host.env` is loaded automatically if present and is gitignored. The connector exposes sending chat only; likes are receive-only. Each post echoes back through the chat listener and goes to the local app as a normal state comment.
+- Ring Royale needs a graphics card that accepts its 4x MSAA pipeline; otherwise it drops out of the
+  vote and writes `data/ring-royale.error.txt`.
+- Remote avatars are best-effort; the initials disc stays when an image cannot be fetched.
+- The window is 9:16 at any size; on shorter displays pass `--size 432x768`.
+- Territory Wars fonts: Barlow Condensed, Oswald, Space Mono, Teko (SIL Open Font License 1.1).
+  Ring Royale fonts and art ship in `assets/ring/`.
+- `cargo test` runs the inline unit tests for the ring rules, comment reader, name handling and pack
+  vote parsing.
 
 ---
 

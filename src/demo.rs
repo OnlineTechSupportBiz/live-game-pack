@@ -9,7 +9,7 @@ use std::collections::HashMap;
 
 const PAT_INDEX: usize = 22;
 
-const ROSTER: &[(&str, &str, &str)] = &[
+pub(crate) const ROSTER: &[(&str, &str, &str)] = &[
     ("Maya R.", "TX", "TX"), ("Big Tex", "TX", "I'm from Texas!"),
     ("Cali Cam", "CA", "California"), ("Surf Sam", "CA", "CA"),
     ("Nonna Jo", "NY", "New York"), ("Brooklyn Bex", "NY", "NY"),

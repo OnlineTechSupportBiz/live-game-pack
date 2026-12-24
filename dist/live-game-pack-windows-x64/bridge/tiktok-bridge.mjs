@@ -1,11 +1,14 @@
 #!/usr/bin/env node
 // Copyright 2026 Online Tech Support LLC
-// TikTok LIVE -> Territory Wars - State of Emergency bridge.
+// TikTok LIVE -> Live Game Pack bridge.
 // The only process that knows about tiktok-live-connector. It normalizes every event to a
 // plain action and POSTs it to the native app's local API:
-//   chat: {type:'chat', user:{id,name,avatar}, text}
-//   like: {type:'like', user, count}
-//   gift: {type:'gift', user, coins, giftName, count}
+//   chat:   {type:'chat', user:{id,name,handle,avatar}, text}
+//   like:   {type:'like', user, count}
+//   gift:   {type:'gift', user, coins, giftName, count}
+//   follow: {type:'follow', user}
+//   share:  {type:'share', user}
+// Anything the streamer's own account does carries host:true.
 // Usage: node tiktok-bridge.mjs --user your_live_username [--api http://127.0.0.1:4135]
 //        node tiktok-bridge.mjs --self-test
 // Host activity: --host-state Texas (or TW_HOST_STATE) posts that state name to chat on a timer
@@ -29,9 +32,10 @@ export function normalizeUser(data) {
   if (rawId === undefined || rawId === null || rawId === '') return null;
   const id = String(rawId);
   const name = u.nickname || u.displayId || u.uniqueId || data?.nickname || data?.uniqueId || `viewer${id.slice(-4)}`;
+  const handle = u.displayId || u.uniqueId || data?.uniqueId || null;
   const avatar = pickImage(u.avatarLarge) || pickImage(u.avatarMedium) || pickImage(u.avatarThumb)
     || u.profilePictureUrl || data?.profilePictureUrl || data?.avatar || null;
-  return { id, name, avatar };
+  return { id, name, handle, avatar };
 }
 
 /** Normalizes a raw WebcastEvent payload to an action, or null when it should be ignored. */
@@ -61,7 +65,14 @@ function loadHostEnv() {
   }
 }
 
-export function toAction(kind, data) {
+/** `streamer` is the handle the bridge is connected to, so games can tell the host from viewers. */
+export function toAction(kind, data, streamer = '') {
+  const action = readAction(kind, data);
+  if (action && streamer && action.user.handle?.toLowerCase() === streamer.toLowerCase()) action.host = true;
+  return action;
+}
+
+function readAction(kind, data) {
   const user = normalizeUser(data);
   if (!user) return null;
   if (kind === 'chat') {
@@ -83,6 +94,7 @@ export function toAction(kind, data) {
     const giftName = gift.name || data?.giftName || ext.name || 'Gift';
     return { type: 'gift', user, coins: perGift * repeat, giftName, count: repeat };
   }
+  if (kind === 'follow' || kind === 'share') return { type: kind, user };
   return null;
 }
 
@@ -91,12 +103,18 @@ function selfTest() {
   const like = toAction('like', { userId: '2', nickname: 'Big Tex', likeCount: 7 });
   const giftTick = toAction('gift', { user: { id: '3', nickname: 'Gifter' }, gift: { diamondCount: 5, name: 'Rose' }, repeatCount: 3, repeatEnd: 0 });
   const giftDone = toAction('gift', { user: { id: '3', nickname: 'Gifter' }, gift: { diamondCount: 5, name: 'Rose' }, repeatCount: 3, repeatEnd: 1 });
+  const follow = toAction('follow', { user: { id: '5', nickname: 'New Fan', displayId: 'newfan' }, common: { displayText: { key: 'pm_main_follow_message_viewer_2' } } }, 'streamer');
+  const share = toAction('share', { user: { id: '6', nickname: 'Sharer', displayId: 'sharer' } }, 'streamer');
+  const host = toAction('chat', { user: { id: '7', nickname: 'Me', displayId: 'Streamer' }, comment: 'red' }, 'streamer');
   const checks = [
     [chat?.type === 'chat' && chat.text === 'Texas' && chat.user.name === 'Maya R.' && chat.user.avatar === 'https://example.com/a.jpg', 'chat'],
     [like?.type === 'like' && like.count === 7 && like.user.id === '2', 'like'],
     [giftTick === null, 'gift combo tick ignored'],
     [giftDone?.type === 'gift' && giftDone.coins === 15 && giftDone.giftName === 'Rose' && giftDone.count === 3, 'gift settled'],
     [toAction('chat', { user: { id: '4' }, comment: '' }) === null, 'empty chat ignored'],
+    [follow?.type === 'follow' && follow.user.name === 'New Fan' && follow.user.handle === 'newfan' && !('host' in follow), 'follow'],
+    [share?.type === 'share' && share.user.id === '6', 'share'],
+    [host?.host === true && host.text === 'red' && !('host' in chat), 'host is marked'],
     [parseHostEnv('# note\nTW_HOST_STATE=Texas\nTIKTOK_SESSION_ID="abc123"\n').TIKTOK_SESSION_ID === 'abc123', 'host.env parser'],
   ];
   let failed = 0;
@@ -171,18 +189,28 @@ async function main() {
   }
   const connection = new TikTokLiveConnection(user, connectionOptions);
   connection.on(WebcastEvent.CHAT, (data) => {
-    const act = toAction('chat', data);
+    const act = toAction('chat', data, user);
     if (act) log(`chat ${act.user.name}: ${act.text}`);
     send(act);
   });
   connection.on(WebcastEvent.LIKE, (data) => {
-    const act = toAction('like', data);
+    const act = toAction('like', data, user);
     if (act) log(`like ${act.user.name} x${act.count}`);
     send(act);
   });
   connection.on(WebcastEvent.GIFT, (data) => {
-    const act = toAction('gift', data);
+    const act = toAction('gift', data, user);
     if (act) log(`gift ${act.user.name}: ${act.giftName} (${act.coins} coins)`);
+    send(act);
+  });
+  connection.on(WebcastEvent.FOLLOW, (data) => {
+    const act = toAction('follow', data, user);
+    if (act) log(`follow ${act.user.name}`);
+    send(act);
+  });
+  connection.on(WebcastEvent.SHARE, (data) => {
+    const act = toAction('share', data, user);
+    if (act) log(`share ${act.user.name}`);
     send(act);
   });
   connection.on('error', (err) => log(`error: ${err?.message || err}`));

@@ -42,6 +42,7 @@ Copy-Item (Join-Path $root 'LICENSE') (Join-Path $dist 'LICENSE') -Force
 Copy-Item (Join-Path $root 'scripts\go-live.bat') (Join-Path $dist 'go-live.bat') -Force
 # Batch launchers for double-click use.
 Set-Content -Path (Join-Path $dist 'demo.bat') -Encoding ASCII -Value '@echo off', 'REM Copyright 2026 Online Tech Support LLC', 'start "" "%~dp0live-game-pack.exe" --demo'
+Set-Content -Path (Join-Path $dist 'demo-ring-royale.bat') -Encoding ASCII -Value '@echo off', 'REM The demo, starting on Ring Royale', 'set PACK_START_MODE=3', 'start "" "%~dp0live-game-pack.exe" --demo'
 Set-Content -Path (Join-Path $dist 'live-bots.bat') -Encoding ASCII -Value '@echo off', 'REM Copyright 2026 Online Tech Support LLC', 'start "" "%~dp0live-game-pack.exe" --bots', 'timeout /t 2 /nobreak >nul', 'call "%~dp0go-live.bat"'
 Set-Content -Path (Join-Path $dist 'live-game-pack.bat') -Encoding ASCII -Value '@echo off', 'REM Copyright 2026 Online Tech Support LLC', 'start "" "%~dp0live-game-pack.exe" %*'
 # TikTok bridge (small, no node_modules needed).

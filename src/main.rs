@@ -1,7 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 // Copyright 2026 Online Tech Support LLC
-//! Live Game Pack: Crossword, Word Finder and Territory Wars in one app with a chat vote interstitial
-//! after every 2 rounds. Usage: live-game-pack [--demo] [--port 4135] [--size 576x1024]
+//! Live Game Pack: Crossword, Word Finder, Territory Wars and Ring Royale in one app with a chat vote
+//! interstitial after every 2 rounds. Usage: live-game-pack [--demo] [--port 4135] [--size 576x1024]
 
 use live_game_pack::api::{self, ApiShared};
 use live_game_pack::config::Config;
@@ -105,6 +105,7 @@ fn main() {
     let audio_enabled = cfg.audio.enabled;
     let audio_volume = cfg.audio.volume;
     let demo_on = cfg.demo.enabled;
+    let ring_cfg = cfg.ring.clone();
 
     let api_port = if args.no_api { None } else {
         match api::spawn(args.port, shared.clone()) {
@@ -118,7 +119,7 @@ fn main() {
     let _ = api_port;
 
     let mut viewport = eframe::egui::ViewportBuilder::default()
-        .with_title("Live Game Pack  •  A Crossword  B Word Finder  C Territory Wars")
+        .with_title("Live Game Pack  •  A Crossword  B Word Finder  C Territory Wars  D Ring Royale")
         .with_inner_size([args.size.0, args.size.1])
         .with_min_inner_size([300.0, 533.0])
         .with_app_id("live-game-pack");
@@ -157,6 +158,7 @@ fn main() {
                 demo_on,
                 audio_enabled,
                 audio_volume,
+                ring_cfg,
             );
             Ok(Box::new(app))
         }),

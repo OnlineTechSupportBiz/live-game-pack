@@ -4,7 +4,7 @@ name = "live-game-pack"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.81"
-description = "Live Game Pack: Crossword, Word Finder and Territory Wars in one TikTok LIVE app with chat voting"
+description = "Live Game Pack: Crossword, Word Finder, Territory Wars and Ring Royale in one TikTok LIVE app with chat voting"
 license = "MIT"
 authors = ["Online Tech Support LLC"]
 
@@ -29,7 +29,9 @@ serde_json = "1"
 tiny-skia = "0.11"
 earcutr = "0.5"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
-image = { version = "0.25", default-features = false, features = ["png"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+ttf-parser = "0.25"
+pollster = "0.4"
 
 [profile.release]
 opt-level = 3

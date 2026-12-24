@@ -1,19 +1,19 @@
 # 🎮 Live Game Pack
 
-**Three hit TikTok LIVE games. One app. Your chat picks what plays next.**
+**Four hit TikTok LIVE games. One app. Your chat picks what plays next.**
 
-Live Game Pack puts **Crossword**, **Word Finder** and **Territory Wars** in a single window that is built
-for the vertical 9:16 TikTok frame. Your viewers don't just watch, they play: they type answers, claim
-states, and every few rounds they **vote on what game comes next**. No website, no subscriptions, no
+Live Game Pack puts **Crossword**, **Word Finder**, **Territory Wars** and **Ring Royale** in a single
+window that is built for the vertical 9:16 TikTok frame. Your viewers don't just watch, they play: they
+type answers, claim states, back a wrestler, and every few rounds they **vote on what game comes next**. No website, no subscriptions, no
 setup maze. Start the app, start your live, let chat take over.
 
-![Demo of Live Game Pack: crossword, leaders, vote box, word finder](docs/media/demo.gif)
+![Demo of Live Game Pack: Ring Royale, crossword, Word Finder, Territory Wars and the vote box](docs/media/demo.gif)
 
-**Prefer sound and full quality?** 👉 [Watch the 30-second demo video (MP4)](docs/media/demo.mp4)
+**Prefer full quality?** 👉 [Watch the demo video (MP4)](docs/media/demo.mp4)
 
 ---
 
-## Three games, one window
+## Four games, one window
 
 ### 🔤 Crossword
 Clues sit above the board. Chat types the answer, it fills in gold, and the fastest viewers climb the
@@ -33,6 +33,14 @@ most land when the clock hits zero wins the round.
 
 ![Territory Wars](docs/media/territory.png)
 
+### 🤼 Ring Royale
+Two wrestlers, two corners. Chat types **RED** or **BLUE** once to pick a side, and after that every
+comment is a cheer. Cheers fill the gold bar for a finisher, screen taps fill the hype meter, and the
+whole corner has to save her when the count starts. 16 wrestlers, a full tournament bracket, an
+announcer, and a crown for the top fan in each corner.
+
+![Ring Royale](docs/media/ringroyale.png)
+
 ---
 
 ## The part everyone loves: chat votes for the next game
@@ -42,8 +50,9 @@ After every 2 rounds a voting box pops up right over the game:
 - **A** Crossword
 - **B** Word Finder
 - **C** Territory Wars
+- **D** Ring Royale
 
-Viewers type **A**, **B** or **C** in chat. One vote per person, a new vote just replaces the old one,
+Viewers type **A**, **B**, **C** or **D** in chat. One vote per person, a new vote just replaces the old one,
 and live totals update in front of everyone. When the countdown ends, the winning game starts fresh.
 The crowd is in charge.
 
@@ -90,17 +99,17 @@ the first time, starts it, and connects your TikTok chat.
 You need [Rust](https://rustup.rs).
 
 ```bash
-cd live_game_pack
+cd live-game-pack
 cargo build --release
 ```
 
-On Windows, a packaging script builds the portable folder for you:
+On Linux you also need the usual desktop dev packages (`libxkbcommon-dev`, `libwayland-dev`, `libx11-dev`, `libxcursor-dev`, `libxi-dev`, `libxrandr-dev`, `libasound2-dev`). On Windows, a packaging script builds the portable folder for you:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\build-windows.ps1 -Package
 ```
 
-Look in `dist\live-game-pack-windows-x64`.
+Look in `dist\live-game-pack-windows-x64`. For architecture, config, the API and how each game works, see [docs/DEVELOPER.md](docs/DEVELOPER.md).
 
 ---
 
@@ -147,14 +156,34 @@ With a Client ID set the bridge uses EventSub; without one it uses IRC. Add `--i
 
 On Windows use **`go-live-twitch.bat`**, on Linux **`./go-live-twitch.sh`** - both start the game and
 connect Twitch chat. Viewers type answers in Twitch chat exactly like TikTok, and the vote box works
-the same (A, B or C).
+the same (A, B, C or D).
 
 ### 4. Tell chat what to do
 
 - **Crossword:** type the answer to a clue.
 - **Word Finder:** type a word you spot in the grid.
 - **Territory Wars:** comment a US state to join the battle.
-- **Vote box:** type **A**, **B** or **C**.
+- **Ring Royale:** type **RED** or **BLUE** to pick a corner, then keep commenting to cheer.
+- **Vote box:** type **A**, **B**, **C** or **D**.
+
+#### Ring Royale: what viewers can type
+
+| Type | What happens |
+| --- | --- |
+| `RED` or `BLUE` | Pick a corner. After that every comment is a cheer |
+| `DROPKICK`, `SLAP`, `SLAM`, `FINISHER` | Call a move for your corner |
+| `HEAL`, `BLOCK`, `REVERSE`, `SAVE` | Protect your wrestler |
+| `TAG` | Bring in the partner in a tag match |
+| `COINS` | Show your Ring Coins on screen |
+| `KICK OUT`, `GET UP` | Cheer a pinned wrestler back into the match |
+| `VOTE 1` to `VOTE 3` | Vote on the look of a future recruit |
+| `CLUB 1` to `CLUB 16` | Join a wrestler's fan club |
+| `ALT 1` to `ALT 16`, `HOME 1` to `HOME 16` | Vote on a wrestler's gear |
+
+Moves cost Ring Coins, which are free points with no cash value. Viewers get 100 for joining, 25 for every
+match they cheer in, 50 more when their corner wins, and 200 for coming back on another day. Follows and
+shares get a shout-out on stage. Gifts do not change the match. Your own comments never count, so you can
+post the instructions in chat yourself.
 
 Works with TikTok LIVE and Twitch chat. Pick either bridge (or one at a time) - both send chat to the
 same local game API.
@@ -164,6 +193,7 @@ same local game API.
 - `--port 4135` - change the local API port (default 4135).
 - `--size 576x1024` - change the window size (default).
 - `--demo` - fake crowd that plays and votes, perfect for practice streams.
+- `demo-ring-royale.bat` (Windows) or `demo-ring-royale.sh` (Linux) - the demo, starting on Ring Royale.
 - `--fast` - shorter rounds for quick testing.
 
 Everything is included and local: no accounts, no keys, no cloud.
@@ -173,7 +203,7 @@ Everything is included and local: no accounts, no keys, no cloud.
 ## What's in the box
 
 ```
-live-game-pack        the app (Crossword + Word Finder + Territory Wars + voting)
+live-game-pack        the app (Crossword + Word Finder + Territory Wars + Ring Royale + voting)
 bridge/               TikTok chat connector (Node.js)
 scripts/              Windows build + go-live launchers
 docs/media/           the screenshots, GIF and MP4 used in this README

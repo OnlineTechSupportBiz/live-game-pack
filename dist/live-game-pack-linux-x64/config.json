@@ -6,6 +6,15 @@
     "enabled": true,
     "volume": 0.85
   },
+  "ring": {
+    "matchSeconds": 90,
+    "streamDelaySeconds": 5,
+    "tournament": "classic",
+    "rotateTournaments": true,
+    "musicVolume": 0.5,
+    "announcerVolume": 0.65,
+    "nextShow": ""
+  },
   "join": {
     "baseTroops": 1200,
     "troopsPerJoin": 220,

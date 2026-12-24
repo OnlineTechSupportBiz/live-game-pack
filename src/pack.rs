@@ -1,6 +1,6 @@
 // Copyright 2026 Online Tech Support LLC
-// Live Game Pack: three stream games (A Crossword, B Word Finder, C Territory Wars) in one app,
-// with a chat vote interstitial after every 2 rounds.
+// Live Game Pack: four stream games (A Crossword, B Word Finder, C Territory Wars, D Ring Royale)
+// in one app, with a chat vote interstitial after every 2 rounds.
 
 use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, Sender};
@@ -15,7 +15,9 @@ use serde_json::{json, Value};
 
 use crate::api::{ApiShared, Inbound};
 use crate::audio::{Audio, Sound};
+use crate::config::RingCfg;
 use crate::cw;
+use crate::ring;
 use crate::ui::TerritoryWarsApp;
 use crate::xs;
 
@@ -32,8 +34,12 @@ fn rounds_per_game() -> u32 {
     std::env::var("PACK_ROUNDS").ok().and_then(|v| v.parse().ok()).filter(|n| *n >= 1).unwrap_or(ROUNDS_PER_GAME)
 }
 
-pub const OPTION_NAMES: [&str; 3] = ["CROSSWORD", "WORD FINDER", "TERRITORY WARS"];
-pub const OPTION_KEYS: [&str; 3] = ["A", "B", "C"];
+/// Number of games to vote for.
+pub const GAMES: usize = 4;
+pub const OPTION_NAMES: [&str; GAMES] = ["CROSSWORD", "WORD FINDER", "TERRITORY WARS", "RING ROYALE"];
+pub const OPTION_KEYS: [&str; GAMES] = ["A", "B", "C", "D"];
+/// Position of Ring Royale in the vote.
+const RING: usize = 3;
 
 const STAGE_W: f32 = 1080.0;
 const STAGE_H: f32 = 1920.0;
@@ -139,10 +145,10 @@ pub struct VoteState {
 }
 
 impl VoteState {
-    pub fn tally(&self) -> [u32; 3] {
-        let mut t = [0u32; 3];
+    pub fn tally(&self) -> [u32; GAMES] {
+        let mut t = [0u32; GAMES];
         for &i in self.votes.values() {
-            if i < 3 {
+            if i < GAMES {
                 t[i] += 1;
             }
         }
@@ -172,6 +178,8 @@ pub struct LivePackApp {
     pub mode: usize,
     cw: cw::Game,
     xs: xs::Game,
+    ring: ring::Show,
+    last_frame: Instant,
     rounds_in_mode: u32,
     last_cw_board: u32,
     last_xs_board: u32,
@@ -203,16 +211,23 @@ impl LivePackApp {
         demo: bool,
         audio_enabled: bool,
         audio_volume: f32,
+        mut ring_cfg: RingCfg,
     ) -> Self {
         let now = unix_ms();
-        let start_mode = std::env::var("PACK_START_MODE").ok().and_then(|v| v.trim().parse::<usize>().ok()).filter(|m| *m < 3).unwrap_or(2); // 2 = Territory Wars by default
+        let start_mode = std::env::var("PACK_START_MODE").ok().and_then(|v| v.trim().parse::<usize>().ok()).filter(|m| *m < GAMES).unwrap_or(2); // 2 = Territory Wars by default
         let mut cw_game = cw::Game::new();
         let mut xs_game = xs::Game::new();
         if let Ok(v) = std::env::var("PACK_ROUND_SECONDS") {
             if let Ok(secs) = v.parse::<u64>() {
                 cw_game.set_round_time(secs);
                 xs_game.set_round_time(secs);
+                ring_cfg.match_seconds = secs as f64;
             }
+        }
+        let audio = Audio::new(audio_enabled, audio_volume);
+        let mut ring = ring::Show::new(ring_cfg, audio.mixer(), demo, now as u32);
+        if start_mode == RING {
+            ring.enter();
         }
         Self {
             tw,
@@ -223,13 +238,15 @@ impl LivePackApp {
             mode: start_mode,
             cw: cw_game,
             xs: xs_game,
+            ring,
+            last_frame: Instant::now(),
             rounds_in_mode: 0,
             last_cw_board: 0,
             last_xs_board: 0,
             last_tw_round: 0,
             tw_snap: Value::Null,
             vote: VoteState::default(),
-            audio: Audio::new(audio_enabled, audio_volume),
+            audio,
             demo,
             last_demo: now,
             last_vote_demo: now,
@@ -247,6 +264,7 @@ impl LivePackApp {
         match self.mode {
             0 => "crossword",
             1 => "finder",
+            RING => "ring",
             _ => "territory",
         }
     }
@@ -269,7 +287,7 @@ impl LivePackApp {
             .to_string();
 
         if self.vote.active {
-            if let Some(opt) = parse_vote(&text) {
+            if let Some(opt) = parse_vote(&text).filter(|o| *o < self.games()) {
                 if !uid.is_empty() {
                     self.vote.votes.insert(uid.clone(), opt);
                     self.vote.names.insert(uid, if uname.is_empty() { "viewer".to_string() } else { uname.clone() });
@@ -296,35 +314,42 @@ impl LivePackApp {
                     self.audio.play_capture(now, 0.55);
                 }
             }
+            RING => self.ring.action(&evt),
             _ => {
                 let _ = self.tx_tw.send(Inbound::Action(evt));
             }
         }
     }
 
+    /// How many games chat can vote for. Ring Royale drops out on a graphics card that refuses it.
+    fn games(&self) -> usize {
+        if self.ring.refused() { RING } else { GAMES }
+    }
+
     fn start_vote(&mut self, now: i64) {
         self.vote.start(now);
         self.last_vote_demo = now;
+        // Get Ring Royale's art and sound ready while chat votes.
+        self.ring.prepare();
         println!(
-            "round {} of {} complete: voting for the next game (A {}, B {}, C {}) for {}s",
+            "round {} of {} complete: voting for the next game ({}) for {}s",
             rounds_per_game(),
             self.mode_name(),
-            OPTION_NAMES[0],
-            OPTION_NAMES[1],
-            OPTION_NAMES[2],
+            OPTION_KEYS.iter().zip(OPTION_NAMES).take(self.games()).map(|(k, n)| format!("{k} {n}")).collect::<Vec<_>>().join(", "),
             vote_ms() / 1000
         );
     }
 
     fn finish_vote(&mut self, now: i64) {
         let t = self.vote.tally();
-        let total = t[0] + t[1] + t[2];
+        let t = &t[..self.games()];
+        let total: u32 = t.iter().sum();
         let winner = if total == 0 {
             // Nobody voted: keep the game we are on.
             self.mode
         } else {
-            let max = t[0].max(t[1]).max(t[2]);
-            let ties: Vec<usize> = (0..3).filter(|i| t[*i] == max).collect();
+            let max = t.iter().copied().max().unwrap_or(0);
+            let ties: Vec<usize> = (0..t.len()).filter(|i| t[*i] == max).collect();
             if ties.len() == 1 {
                 ties[0]
             } else {
@@ -333,15 +358,23 @@ impl LivePackApp {
             }
         };
         println!(
-            "vote closed: A {} | B {} | C {} -> {} wins",
-            t[0], t[1], t[2], OPTION_NAMES[winner]
+            "vote closed: {} -> {} wins",
+            OPTION_KEYS.iter().zip(t).map(|(k, n)| format!("{k} {n}")).collect::<Vec<_>>().join(" | "),
+            OPTION_NAMES[winner]
         );
         self.vote.active = false;
+        if winner == RING && self.mode == RING {
+            self.ring.reopen();
+        }
         self.switch_mode(winner, now);
+        self.ring.expect_late_votes();
     }
 
     pub fn switch_mode(&mut self, mode: usize, now: i64) {
         if mode != self.mode {
+            if self.mode == RING {
+                self.ring.leave();
+            }
             self.mode = mode;
             self.rounds_in_mode = 0;
             self.last_phase.clear();
@@ -354,6 +387,7 @@ impl LivePackApp {
                     self.xs.force_next_board();
                     self.last_xs_board = 0;
                 }
+                RING => self.ring.enter(),
                 _ => {
                     self.last_tw_round = 0;
                     self.tw_snap = Value::Null;
@@ -385,7 +419,7 @@ impl LivePackApp {
                 self.last_vote_demo = now;
                 const DEMO_NAMES: &[&str] = &["Maya R.", "Big Tex", "Ana", "Luis", "Kim", "Sam", "Dee"];
                 let name = DEMO_NAMES[(now as usize / 650 + self.vote.votes.len()) % DEMO_NAMES.len()];
-                let pick = (now as usize / 650 * 7 + self.vote.votes.len() * 3) % 3;
+                let pick = (now as usize / 650 * 7 + self.vote.votes.len() * 3) % self.games();
                 let uid = format!("demo-{}", name.replace(' ', "-").to_lowercase());
                 self.vote.votes.insert(uid.clone(), pick);
                 self.vote.names.insert(uid, name.to_string());
@@ -530,7 +564,7 @@ fn draw_grid(
     }
 }
 
-/// Reads a vote from chat: "A"/"B"/"C" (or 1/2/3, or the game name).
+/// Reads a vote from chat: "A"/"B"/"C"/"D" (or 1/2/3/4, or the game name).
 pub fn parse_vote(text: &str) -> Option<usize> {
     let t = text.trim().trim_matches(|c: char| !c.is_alphanumeric());
     if t.is_empty() {
@@ -541,6 +575,7 @@ pub fn parse_vote(text: &str) -> Option<usize> {
         "A" | "1" => return Some(0),
         "B" | "2" => return Some(1),
         "C" | "3" => return Some(2),
+        "D" | "4" => return Some(RING),
         _ => {}
     }
     let lower = t.to_lowercase();
@@ -550,6 +585,8 @@ pub fn parse_vote(text: &str) -> Option<usize> {
         Some(1)
     } else if lower == "territory" || lower == "territory wars" || lower == "c territory wars" {
         Some(2)
+    } else if matches!(lower.as_str(), "ring" | "royale" | "ring royale" | "ringroyale" | "wrestling" | "d ring royale") {
+        Some(RING)
     } else {
         None
     }
@@ -563,6 +600,12 @@ impl eframe::App for LivePackApp {
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         let now = unix_ms();
         ctx.request_repaint();
+        let dt = self.last_frame.elapsed().as_secs_f64();
+        self.last_frame = Instant::now();
+
+        if self.mode == RING && self.ring.refused() {
+            self.switch_mode(2, now);
+        }
 
         // 1. Drain chat actions from the local API.
         while let Ok(ev) = self.rx.try_recv() {
@@ -571,6 +614,8 @@ impl eframe::App for LivePackApp {
                 Inbound::Skip => {
                     if self.vote.active {
                         self.finish_vote(now);
+                    } else if self.mode == RING {
+                        self.ring.skip();
                     } else {
                         let _ = self.tx_tw.send(Inbound::Skip);
                     }
@@ -604,6 +649,13 @@ impl eframe::App for LivePackApp {
                         self.count_round(now);
                     }
                 }
+            }
+        } else if self.mode == RING {
+            self.demo_tick(now);
+            let next_match = self.ring.advance(dt, self.vote.active);
+            self.draw_ring(ctx, frame, dt);
+            if next_match {
+                self.count_round(now);
             }
         } else {
             self.demo_tick(now);
@@ -644,6 +696,9 @@ impl eframe::App for LivePackApp {
         // 4. Vote interstitial over whatever game is on screen.
         if self.vote.active {
             self.draw_vote(ctx, now);
+            if let Some(rs) = frame.wgpu_render_state() {
+                self.ring.warm_up(rs);
+            }
         }
 
         // 5. Publish combined state for the API / bridge.
@@ -708,6 +763,25 @@ impl LivePackApp {
             self.draw_finder(&p, c, snap, 16.0 + h1_h + 3.0 + sub_h, now);
         }
         self.draw_end_overlay(&p, c, snap, phase, now);
+    }
+
+    /// Ring Royale draws its own picture, which only needs to be placed on the stage.
+    fn draw_ring(&mut self, ctx: &egui::Context, frame: &eframe::Frame, dt: f64) {
+        let screen = ctx.screen_rect();
+        self.keep_aspect(ctx, screen);
+        let s = (screen.width() / STAGE_W).min(screen.height() / STAGE_H).max(0.05);
+        let size = Vec2::new(STAGE_W * s, STAGE_H * s);
+        let stage = Rect::from_min_size(screen.center() - size * 0.5, size);
+        let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Background, egui::Id::new("pack-stage")));
+        let p = p.with_clip_rect(stage.intersect(screen));
+        let w = (size.x * ctx.pixels_per_point()).round().clamp(180.0, 1440.0);
+        let picture = frame.wgpu_render_state().and_then(|rs| self.ring.draw(rs, [w as u32, (w * STAGE_H / STAGE_W).round() as u32], dt));
+        match picture {
+            Some(id) => {
+                p.image(id, stage, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
+            }
+            None => ring::Show::draw_loading(&p, stage),
+        }
     }
 
     fn keep_aspect(&mut self, ctx: &egui::Context, screen: Rect) {
@@ -1030,15 +1104,19 @@ impl LivePackApp {
         let p = p.with_clip_rect(stage.intersect(screen));
         p.rect_filled(stage, CornerRadius::ZERO, a(rgb(6, 10, 20), 0.86));
 
-        let card = g.rect(70.0, 480.0, 940.0, 940.0);
+        // The card grows by one row for each game.
+        let games = self.games();
+        let top = 405.0 + (GAMES - games) as f32 * 75.0;
+        let card = g.rect(70.0, top, 940.0, 490.0 + games as f32 * 150.0);
         panel(&p, g, card, rgb(21, 29, 51), 30.0, a(GOLD, 0.65));
-        txt(&p, g, 540.0, 560.0, Align2::CENTER_CENTER, "VOTE FOR THE NEXT GAME", F_B8, 58.0, GOLD);
-        txt(&p, g, 540.0, 624.0, Align2::CENTER_CENTER, "TYPE A, B OR C IN CHAT", F_B8, 30.0, MUTED);
+        txt(&p, g, 540.0, top + 80.0, Align2::CENTER_CENTER, "VOTE FOR THE NEXT GAME", F_B8, 58.0, GOLD);
+        let keys = format!("TYPE {} OR {} IN CHAT", OPTION_KEYS[..games - 1].join(", "), OPTION_KEYS[games - 1]);
+        txt(&p, g, 540.0, top + 144.0, Align2::CENTER_CENTER, &keys, F_B8, 30.0, MUTED);
 
         let t = self.vote.tally();
-        let max = t[0].max(t[1]).max(t[2]);
-        for i in 0..3 {
-            let y = 690.0 + i as f32 * 150.0;
+        let max = t.iter().copied().max().unwrap_or(0);
+        for i in 0..games {
+            let y = top + 210.0 + i as f32 * 150.0;
             let row = g.rect(110.0, y, 860.0, 130.0);
             let leading = t[i] == max && max > 0;
             let fill = if leading { mix(PANEL, GOLD, 0.16) } else { mix(PANEL, INK, 0.05) };
@@ -1052,21 +1130,24 @@ impl LivePackApp {
         }
 
         let left = ((self.vote.ends_at - now).max(0) as f64 / 1000.0).ceil() as i64;
-        txt(&p, g, 540.0, 1180.0, Align2::CENTER_CENTER, "VOTING CLOSES IN", F_B8, 30.0, MUTED);
-        txt(&p, g, 540.0, 1250.0, Align2::CENTER_CENTER, &format!("0:{:02}", left.max(0)), F_T7, 96.0, INK);
-        txt(&p, g, 540.0, 1330.0, Align2::CENTER_CENTER, &format!("{} VOTES SO FAR", self.vote.total()), F_B8, 26.0, MUTED);
+        let foot = top + 250.0 + games as f32 * 150.0;
+        txt(&p, g, 540.0, foot, Align2::CENTER_CENTER, "VOTING CLOSES IN", F_B8, 30.0, MUTED);
+        txt(&p, g, 540.0, foot + 70.0, Align2::CENTER_CENTER, &format!("0:{:02}", left.max(0)), F_T7, 96.0, INK);
+        txt(&p, g, 540.0, foot + 150.0, Align2::CENTER_CENTER, &format!("{} VOTES SO FAR", self.vote.total()), F_B8, 26.0, MUTED);
     }
 
-    fn publish_state(&self, now: i64) {
+    fn publish_state(&mut self, now: i64) {
         let game = if self.mode == 2 {
             self.tw_snap.clone()
+        } else if self.mode == RING {
+            self.ring.snapshot()
         } else if self.mode == 0 {
             self.cw.snapshot()
         } else {
             self.xs.snapshot()
         };
         let t = self.vote.tally();
-        let options: Vec<Value> = (0..3)
+        let options: Vec<Value> = (0..self.games())
             .map(|i| json!({ "key": OPTION_KEYS[i], "name": OPTION_NAMES[i], "votes": t[i] }))
             .collect();
         let state = json!({
@@ -1087,5 +1168,27 @@ impl LivePackApp {
                 *slot = s;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chat_can_vote_for_all_four_games() {
+        for (text, game) in [
+            ("A", 0), ("b!", 1), (" c ", 2), ("D", 3), ("d", 3), ("4", 3), ("Ring Royale", 3), ("wrestling", 3), ("territory wars", 2), ("CROSSWORD", 0),
+        ] {
+            assert_eq!(parse_vote(text), Some(game), "{text}");
+        }
+        for text in ["", "E", "5", "red", "I vote", "ding"] {
+            assert_eq!(parse_vote(text), None, "{text}");
+        }
+        let mut v = VoteState::default();
+        for (id, game) in [("ana", 3), ("ben", 3), ("kim", 0), ("kim", 1)] {
+            v.votes.insert(id.into(), game);
+        }
+        assert_eq!((v.tally(), v.total()), ([0, 1, 0, 2], 3), "a new vote replaces the old one");
     }
 }

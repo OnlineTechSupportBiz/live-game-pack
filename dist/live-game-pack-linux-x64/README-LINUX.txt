@@ -1,13 +1,14 @@
 LIVE GAME PACK - LINUX
 ========================
 
-Three games in one window for TikTok LIVE: Crossword, Word Finder and Territory Wars.
-After every 2 rounds chat votes (A, B or C) for the next game.
+Four games in one window for TikTok LIVE: Crossword, Word Finder, Territory Wars and
+Ring Royale. After every 2 rounds chat votes (A, B, C or D) for the next game.
 
 QUICK START
   1. Make sure ./live-game-pack is executable (chmod +x live-game-pack *.sh).
-  2. ./demo.sh          - try it with a fake crowd, no TikTok needed.
-     ./live-game-pack   - open an empty lobby.
+  2. ./demo.sh               - try it with a fake crowd, no TikTok needed.
+     ./demo-ring-royale.sh   - the same demo, starting on Ring Royale.
+     ./live-game-pack        - open an empty lobby.
 
 GO LIVE WITH TIKTOK CHAT
   1. Install Node.js 20 or newer.
@@ -34,7 +35,15 @@ FILES
 
 VOTING
   After 2 rounds of the current game a box appears. Viewers type A (Crossword),
-  B (Word Finder) or C (Territory Wars). One vote per viewer; a new vote replaces
-  the old one. The winning game starts with a fresh board and a fresh leaderboard.
+  B (Word Finder), C (Territory Wars) or D (Ring Royale). One vote per viewer; a new
+  vote replaces the old one. The winning game starts with a fresh board and a fresh
+  leaderboard. Ring Royale carries on with the next match of its tournament.
+
+RING ROYALE
+  Viewers type RED or BLUE once to pick a corner. After that every comment is a cheer.
+  They can also call moves: DROPKICK, SLAP, SLAM, FINISHER, HEAL, BLOCK, REVERSE, SAVE.
+  Settings are under "ring" in config.json. The league is saved in data/ring-royale.json.
+  If option D is ever missing from the vote, the graphics card refused Ring Royale and the
+  reason is in data/ring-royale.error.txt.
 
 Copyright 2026 Online Tech Support LLC.

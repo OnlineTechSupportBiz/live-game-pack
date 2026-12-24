@@ -9,7 +9,8 @@
 //   2. Anonymous IRC WebSocket: no login, no API key. Used automatically when no Client ID is set.
 //
 // Both forward every chat message to the app's local API as
-//   {type:'chat', user:{id,name,avatar}, text}
+//   {type:'chat', user:{id,name,handle,avatar}, text}
+// The streamer's own messages carry host:true.
 // Usage: node twitch-bridge.mjs --channel your_twitch_channel [--api http://127.0.0.1:4135]
 //        node twitch-bridge.mjs --self-test
 //        node twitch-bridge.mjs --channel mychannel --irc      (force IRC even with a Client ID)
@@ -54,7 +55,7 @@ export function parseTags(raw) {
   return tags;
 }
 
-/** Parses one IRC line. Returns { kind:'chat', user:{id,name,avatar}, text } for PRIVMSG. */
+/** Parses one IRC line. Returns { kind:'chat', user:{id,name,handle,avatar}, text, host } for PRIVMSG. */
 export function parseLine(line) {
   let rest = String(line || '').replace(/\r?\n$/, '');
   if (!rest) return { kind: 'other' };
@@ -79,13 +80,14 @@ export function parseLine(line) {
   const login = prefix.split('!')[0] || 'viewer';
   const id = tags['user-id'] || login;
   const name = tags['display-name'] || login;
-  return { kind: 'chat', user: { id: String(id), name, avatar: null }, text };
+  const host = /(^|,)broadcaster\//.test(tags.badges || '');
+  return { kind: 'chat', user: { id: String(id), name, handle: login, avatar: null }, text, host };
 }
 
 export function toAction(line) {
   const ev = parseLine(line);
   if (ev.kind !== 'chat') return null;
-  return { type: 'chat', user: ev.user, text: ev.text };
+  return { type: 'chat', user: ev.user, text: ev.text, ...(ev.host && { host: true }) };
 }
 
 /** Maps an EventSub channel.chat.message payload.event to an action. */
@@ -95,7 +97,8 @@ export function eventToAction(event) {
   if (!text) return null;
   const id = String(event.chatter_user_id || event.chatter_user_login || 'viewer');
   const name = event.chatter_user_name || event.chatter_user_login || id;
-  return { type: 'chat', user: { id, name, avatar: null }, text };
+  const host = Boolean(event.chatter_user_id) && event.chatter_user_id === event.broadcaster_user_id;
+  return { type: 'chat', user: { id, name, handle: event.chatter_user_login || null, avatar: null }, text, ...(host && { host: true }) };
 }
 
 async function getWebSocket() {
@@ -401,6 +404,9 @@ function selfTest() {
     [toAction(':bob!bob@bob.tmi.twitch.tv PRIVMSG #x :A')?.user?.id === 'bob', 'falls back to the login when user-id is missing'],
     [sub?.type === 'chat' && sub.user.id === '99' && sub.user.name === 'Sam' && sub.text === 'A', 'maps EventSub chat events'],
     [eventToAction({ chatter_user_id: '1', message: { text: '' } }) === null, 'ignores empty EventSub messages'],
+    [toAction('@badges=broadcaster/1,subscriber/0;user-id=1 :me!me@me.tmi.twitch.tv PRIVMSG #me :red')?.host === true, 'marks the streamer in IRC'],
+    [eventToAction({ chatter_user_id: '1', broadcaster_user_id: '1', message: { text: 'red' } })?.host === true, 'marks the streamer in EventSub'],
+    [!('host' in chat) && !('host' in sub), 'does not mark viewers'],
   ];
   let failed = 0;
   for (const [ok, label] of checks) { console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}`); if (!ok) failed += 1; }

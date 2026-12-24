@@ -16,4 +16,5 @@ pub mod cw_gen;
 pub mod xs_gen;
 pub mod cw;
 pub mod xs;
+pub mod ring;
 pub mod pack;

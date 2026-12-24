@@ -21,6 +21,31 @@ pub struct Config {
     pub tiktok: TiktokCfg,
     #[serde(default)]
     pub audio: AudioCfg,
+    #[serde(default)]
+    pub ring: RingCfg,
+}
+
+/// Ring Royale. Every value has a default, so older config files keep working.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RingCfg {
+    pub match_seconds: f64,
+    /// How far viewers are behind the picture. Pins stay open longer on a slow stream.
+    pub stream_delay_seconds: f64,
+    /// classic, cage, tag or royale.
+    pub tournament: String,
+    /// Move on to the next type of tournament after every final.
+    pub rotate_tournaments: bool,
+    pub music_volume: f32,
+    pub announcer_volume: f32,
+    /// Shown on the ring, for example "Friday 8 PM ET".
+    pub next_show: String,
+}
+
+impl Default for RingCfg {
+    fn default() -> Self {
+        Self { match_seconds: 90.0, stream_delay_seconds: 5.0, tournament: "classic".into(), rotate_tournaments: true, music_volume: 0.5, announcer_volume: 0.65, next_show: String::new() }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

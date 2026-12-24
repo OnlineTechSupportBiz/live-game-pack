@@ -105,6 +105,11 @@ impl Audio {
         Self { _sink: Some(sink), mixer: Some(mixer), volume, cache, last_played: HashMap::new(), capture_turn: 0, narrator, narrator_speaking }
     }
 
+    /// Where sound goes and how loud, for games that bring their own. None when sound is off.
+    pub fn mixer(&self) -> Option<(Mixer, f32)> {
+        self.mixer.clone().map(|m| (m, self.volume))
+    }
+
     fn emit(&mut self, sound: Sound, gain: f32) {
         let Some(mixer) = &self.mixer else { return; };
         if let Some(buf) = self.cache.get(&sound) {

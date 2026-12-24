@@ -205,7 +205,7 @@ impl LivePackApp {
         audio_volume: f32,
     ) -> Self {
         let now = unix_ms();
-        let start_mode = std::env::var("PACK_START_MODE").ok().and_then(|v| v.trim().parse::<usize>().ok()).filter(|m| *m < 3).unwrap_or(0);
+        let start_mode = std::env::var("PACK_START_MODE").ok().and_then(|v| v.trim().parse::<usize>().ok()).filter(|m| *m < 3).unwrap_or(2); // 2 = Territory Wars by default
         let mut cw_game = cw::Game::new();
         let mut xs_game = xs::Game::new();
         if let Ok(v) = std::env::var("PACK_ROUND_SECONDS") {

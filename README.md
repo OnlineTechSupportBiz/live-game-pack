@@ -130,12 +130,20 @@ ugly side bars. Keep the window at its default size (576x1024) and you are done.
 
 ### Playing on Twitch
 
-Twitch chat works the same way, with no login or API key needed (Twitch allows public chat reading):
+Twitch chat works the same way as TikTok chat. Two ways to connect:
+
+- **No setup:** Twitch allows reading public chat over IRC without any login.
+- **Official (EventSub + Helix API):** create a free app at dev.twitch.tv/console (Client Type
+  **Public**, scope `user:read:chat`), paste its Client ID into `bridge/host.env` as
+  `TWITCH_CLIENT_ID=...`, and the first run prints a short code to approve at twitch.tv/activate.
+  The token is saved locally in `bridge/twitch-token.json` and refreshed automatically.
 
 ```
 cd bridge
 node twitch-bridge.mjs --channel YOUR_TWITCH_CHANNEL
 ```
+
+With a Client ID set the bridge uses EventSub; without one it uses IRC. Add `--irc` to force IRC.
 
 On Windows use **`go-live-twitch.bat`**, on Linux **`./go-live-twitch.sh`** - both start the game and
 connect Twitch chat. Viewers type answers in Twitch chat exactly like TikTok, and the vote box works

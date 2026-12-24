@@ -214,7 +214,7 @@ impl LivePackApp {
         mut ring_cfg: RingCfg,
     ) -> Self {
         let now = unix_ms();
-        let start_mode = std::env::var("PACK_START_MODE").ok().and_then(|v| v.trim().parse::<usize>().ok()).filter(|m| *m < GAMES).unwrap_or(2); // 2 = Territory Wars by default
+        let start_mode = std::env::var("PACK_START_MODE").ok().and_then(|v| v.trim().parse::<usize>().ok()).filter(|m| *m < GAMES).unwrap_or(RING); // Ring Royale opens the pack
         let mut cw_game = cw::Game::new();
         let mut xs_game = xs::Game::new();
         if let Ok(v) = std::env::var("PACK_ROUND_SECONDS") {
@@ -353,8 +353,11 @@ impl LivePackApp {
             if ties.len() == 1 {
                 ties[0]
             } else {
-                // Deterministic tie-break: prefer the option furthest from the current game.
-                ties.into_iter().next().unwrap_or(self.mode)
+                // A tie goes to the option furthest ahead of the game playing now, so a tie never
+                // leaves the screen as it is.
+                ties.into_iter()
+                    .max_by_key(|i| ((*i + GAMES - self.mode) % GAMES, std::cmp::Reverse(*i)))
+                    .unwrap_or(self.mode)
             }
         };
         println!(
@@ -414,8 +417,10 @@ impl LivePackApp {
             return;
         }
         if self.vote.active {
-            // Fake crowd voting so the interstitial can be watched without TikTok.
-            if now - self.last_vote_demo > 650 {
+            // Fake crowd voting so the interstitial can be watched without TikTok. It stands back
+            // as soon as a real viewer votes, so a typed pick can win.
+            let real_vote = self.vote.votes.keys().any(|k| !k.starts_with("demo-"));
+            if !real_vote && now - self.last_vote_demo > 650 {
                 self.last_vote_demo = now;
                 const DEMO_NAMES: &[&str] = &["Maya R.", "Big Tex", "Ana", "Luis", "Kim", "Sam", "Dee"];
                 let name = DEMO_NAMES[(now as usize / 650 + self.vote.votes.len()) % DEMO_NAMES.len()];

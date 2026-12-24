@@ -68,13 +68,16 @@ docs/             this file and media/ (screenshots, demo.gif, demo.mp4)
 - **Modes.** `LivePackApp.mode` is an index: 0 Crossword, 1 Word Finder, 2 Territory Wars, 3 Ring
   Royale (`RING` in `pack.rs`). Only one game is ticked and drawn at a time; the others keep their
   state in memory.
-- **Starting game.** `PACK_START_MODE=0..3` picks the opening mode. Default is **2 (Territory Wars)**.
+- **Starting game.** `PACK_START_MODE=0..3` picks the opening mode. Default is **3 (Ring Royale)**.
 - **Rounds and the vote.** Each finished round calls `count_round`. After `PACK_ROUNDS` (default 2)
   rounds the vote box opens with A/B/C/D. A round is: a new crossword board (0), a new word-finder
   board (1), a new Territory Wars round number (2), or a finished Ring Royale match (3).
 - **Vote box.** `VOTE_MS` is 20 seconds (`PACK_VOTE_SECONDS` overrides, minimum 3). Votes are keyed
-  by user id, so a new vote replaces the old one. A tie goes to the lowest option key. With no
-  votes the current game stays. The winner starts fresh: new board, or the next Ring Royale match.
+  by user id, so a new vote replaces the old one. A tie goes to the option furthest ahead of the
+  game playing now. With no votes the current game stays. The winner starts fresh: new board, or the
+  next Ring Royale match. In demo mode the fake crowd stops voting as soon as a real viewer votes.
+  Ring Royale drops out of the vote (three rows) only when the graphics card refuses it; the reason
+  is written to `data/ring-royale.error.txt`.
 - **Skipping.** `POST /api/demo/skip` finishes an active vote, jumps Ring Royale to the bell / end of
   match / next match, or forwards the skip to Territory Wars.
 - **Ring Royale warm-up.** While chat votes, Ring Royale prepares art and sound on background
@@ -89,7 +92,7 @@ docs/             this file and media/ (screenshots, demo.gif, demo.mp4)
 
 | Variable | Effect |
 | --- | --- |
-| `PACK_START_MODE` | 0 Crossword, 1 Word Finder, 2 Territory Wars (default), 3 Ring Royale |
+| `PACK_START_MODE` | 0 Crossword, 1 Word Finder, 2 Territory Wars, 3 Ring Royale (default) |
 | `PACK_ROUNDS` | Rounds before the vote (default 2) |
 | `PACK_VOTE_SECONDS` | Vote box duration in seconds (default 20, minimum 3) |
 | `PACK_ROUND_SECONDS` | Round length for Crossword, Word Finder and Ring Royale matches |

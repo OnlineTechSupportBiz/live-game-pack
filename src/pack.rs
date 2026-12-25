@@ -847,10 +847,11 @@ impl LivePackApp {
         draw_grid(p, c, &grid, grid_x, grid_y, grid_size, cell_fs, self.mode == 0, None, now);
 
         // Timer under the puzzle: 40px mono clock + 14px uppercase label, baseline aligned, centred.
-        let playing = snap["phase"].as_str().unwrap_or("play") == "play";
+        let phase = snap["phase"].as_str().unwrap_or("play");
+        let playing = phase == "play";
         let clock_text = fmt_clock_secs(if playing { snap["time_left"].as_u64().unwrap_or(0) } else { snap["countdown"].as_u64().unwrap_or(0) });
         let clock_col = if playing && snap["time_left"].as_u64().unwrap_or(99) <= 30 { rgb(255, 93, 93) } else { GOLD };
-        let label_text = if playing { "time left" } else { "next board" };
+        let label_text = if playing { "time left" } else if phase == "reveal" { "time's up" } else { "next board" };
         let cw = measure(p, &clock_text, F_DM, 40.0, c);
         let lw = measure(p, label_text, F_S8, 14.0, c) + 14.0 * 0.12 * label_text.len() as f32;
         let total = cw + 10.0 + lw;
@@ -959,10 +960,11 @@ impl LivePackApp {
         draw_grid(p, c, &grid, grid_x, grid_y, grid_size, cell_fs, true, Some(fs), now);
 
         // Clock under the puzzle: 40px mono clock + 14px uppercase label, baseline aligned, centred.
-        let playing = snap["phase"].as_str().unwrap_or("play") == "play";
+        let phase = snap["phase"].as_str().unwrap_or("play");
+        let playing = phase == "play";
         let clock_text = fmt_clock_secs(if playing { snap["time_left"].as_u64().unwrap_or(0) } else { snap["countdown"].as_u64().unwrap_or(0) });
         let clock_col = if playing && snap["time_left"].as_u64().unwrap_or(99) <= 30 { rgb(255, 93, 93) } else { GOLD };
-        let label_text = if playing { "TIME LEFT" } else { "NEXT BOARD" };
+        let label_text = if playing { "TIME LEFT" } else if phase == "reveal" { "TIME'S UP" } else { "NEXT BOARD" };
         let cw = measure(p, &clock_text, F_DM, 40.0, c);
         let lw = measure(p, label_text, F_S8, 14.0, c) + 14.0 * 0.12 * label_text.len() as f32;
         let total = cw + 10.0 + lw;

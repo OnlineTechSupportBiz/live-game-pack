@@ -12,7 +12,7 @@ use crate::words::WORDS;
 /// Round length for one board.
 pub const ROUND_TIME: Duration = Duration::from_secs(5 * 60);
 /// Time the hidden words stay lit before the leaders card appears.
-pub const REVEAL_TIME: Duration = Duration::from_secs(4);
+pub const REVEAL_TIME: Duration = Duration::from_secs(7);
 /// Countdown shown before the next board starts.
 pub const COUNTDOWN_TIME: Duration = Duration::from_secs(15);
 const RECENT_KEEP: usize = 8;

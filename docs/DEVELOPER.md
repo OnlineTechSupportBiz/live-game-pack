@@ -111,8 +111,9 @@ docs/             this file and media/ (screenshots, demo.gif, demo.mp4)
   fills the cells, scores a point for the viewer and shows the solver on the board.
 - `demo_step` lets `--demo` solve one entry at a time. One new board is one pack round.
 - When the board is fully solved the phase is `solved` (leaders card straight away). When the clock
-  runs out the phase is `reveal` for 4 seconds (`REVEAL_TIME`), which lights every answer, and then
-  `timeup` for the leaders card and the next-board countdown. A new board clears the player list, so
+  runs out the phase is `reveal` for 7 seconds (`REVEAL_TIME`), which lights every answer while the
+  clock under the board counts the pause down as `TIME'S UP`, and then `timeup` for the leaders card
+  and the next-board countdown. A new board clears the player list, so
   each round has its own leaderboard.
 - `snapshot()` returns `phase` (`play`/`solved`/`reveal`/`timeup`), `time_left`, `countdown`, `grid`
   (cells carry `s` for solved and `r` for time-up reveal), `entries`, `scores` and `recent` for the
@@ -125,7 +126,7 @@ docs/             this file and media/ (screenshots, demo.gif, demo.mp4)
 - Chat text is normalised and looked up in the hidden word list. A found word lights up its cells
   and scores a point; the count above the board ticks down.
 - `demo_step` finds one hidden word at a time. A new board clears the player list.
-- Same time-up flow as Crossword: `reveal` lights the hidden words for 4 seconds (`REVEAL_TIME`),
+- Same time-up flow as Crossword: `reveal` lights the hidden words for 7 seconds (`REVEAL_TIME`),
   then `timeup` shows the leaders card.
 - `snapshot()` returns `phase` (`play`/`solved`/`reveal`/`timeup`), `time_left`, `countdown`, `grid`
   (cells carry `s` for found and `r` for time-up reveal), `entries`, `scores`, `recent` and

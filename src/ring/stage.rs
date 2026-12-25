@@ -864,7 +864,13 @@ impl Picture {
         let slide = (t * 150.0) % 900.0 - 200.0;
         c.fill(&[[x(slide), 1020.0], [x(slide + 80.0), 1020.0], [x(slide + 20.0), 1200.0], [x(slide - 60.0), 1200.0]], fade(WHITE, 0.17));
         c.restore();
-        c.say(&format!("TYPE {}", COLORS[i]), x(268.0), 1120.0, Say { size: 104.0, max: 430.0, edge: 0.13, drop: 5.0, ..LOUD });
+        // The pick prompt belongs to the countdown before the bell; in the fight the corner
+        // banner just names its corner.
+        let label = match m.phase {
+            Phase::Ready => format!("TYPE {}", COLORS[i]),
+            _ => COLORS[i].to_string(),
+        };
+        c.say(&label, x(268.0), 1120.0, Say { size: 104.0, max: 430.0, edge: 0.13, drop: 5.0, ..LOUD });
         if let Some((who, score)) = &m.captain[i] {
             // The top fan of the corner wears the crown.
             let points = format!("{}", score.floor());

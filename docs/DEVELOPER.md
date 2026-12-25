@@ -184,6 +184,8 @@ assets/ring/         portraits, icons, arena, two fonts, the announcer recording
 
 - **Bell:** every match opens with a 30 second pick screen (`Show::pick_time`). Chat picks a corner
   or a wrestler; the bell rings when the countdown ends. Picks stop counting while chat votes.
+- **Corner signs:** during the pick screen the two signs read `TYPE RED` and `TYPE BLUE`. During the
+  fight and the result screen they read `RED` and `BLUE`, so chat is not told to pick again.
 - **Cheering:** after picking a corner, every comment is a cheer (throttled to one per 0.35 seconds
   per viewer). Cheers fill the corner's finisher bar; a full bar fires the wrestler's finisher.
 - **Moves cost Ring Coins** (`rules.rs::Move::cost`): SLAP 10, BLOCK 15, DROPKICK 25, SLAM and HEAL

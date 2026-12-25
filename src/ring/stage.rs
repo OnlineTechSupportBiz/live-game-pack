@@ -45,7 +45,9 @@ pub struct PinView {
 
 #[derive(Clone, Debug)]
 pub struct Outcome {
-    pub key: (u32, usize),
+    pub key: u64,
+    /// No move was called: a draw with no winner.
+    pub draw: bool,
     pub side: usize,
     pub name: &'static str,
     pub partner: Option<&'static str>,
@@ -178,7 +180,7 @@ pub struct Picture {
     clock: f32,
     phase: Option<Phase>,
     phase_at: f32,
-    won: Option<((u32, usize), f32)>,
+    won: Option<(u64, f32)>,
     stars: Vec<[f32; 4]>,
     chests: [P2; 2],
     camera: Camera,
@@ -577,7 +579,7 @@ impl Picture {
             self.special(c);
             if let Some(r) = m.result.as_ref().filter(|_| m.phase == Phase::Result) {
                 let posed = m.act.is_some_and(|a| a.act == Act::Win && a.p > 0.42);
-                if if r.title { since > 2.9 } else { r.by_pin || posed } {
+                if if r.draw { since > 0.9 } else if r.title { since > 2.9 } else { r.by_pin || posed } {
                     self.winner(c, m, r);
                 }
             }
@@ -1113,11 +1115,45 @@ impl Picture {
         self.board(c, m, 1450.0);
     }
 
+    /// The draw card: nobody called a move before the bell.
+    fn draw_card(&mut self, c: &mut Canvas, m: &Model, r: &Outcome, q: f32) {
+        c.save();
+        c.rect(0.0, 340.0, W, H - 340.0, fade(INK, 0.84));
+        self.crowd(c, m);
+        c.restore();
+        let s = mix(2.6, 1.0, out((q - 0.25) / 0.22));
+        c.save();
+        c.fade((q - 0.25) * 9.0);
+        c.translate(540.0, 880.0);
+        c.rotate(-0.04);
+        c.scale(s, s);
+        c.say("DRAW", 0.0, -70.0, Say { size: 176.0, max: 960.0, fill: GOLD, drop: 10.0, ..LOUD });
+        c.say("TIME RAN OUT", 0.0, 92.0, Say { size: 78.0, max: 900.0, edge: 0.16, ..LOUD });
+        c.restore();
+        c.save();
+        c.fade((q - 0.7) * 4.0);
+        c.say("NO MOVE WAS CALLED", 540.0, 1120.0, Say { size: 56.0, edge: 0.2, max: 960.0, ..PLAIN });
+        c.say("TYPE A MOVE TO FIGHT", 540.0, 1200.0, Say { size: 66.0, fill: GOLD, edge: 0.18, max: 960.0, ..PLAIN });
+        c.restore();
+        if let Some([a, b]) = r.next {
+            c.save();
+            c.fade((q - 1.3) * 3.0);
+            let line = format!("RUN IT BACK: {} VS {}", ROSTER[a], ROSTER[b]).to_uppercase();
+            c.say(&line, 540.0, 1300.0, Say { size: 48.0, fill: rgb(0xe9e4ff), edge: 0.2, max: 980.0, ..PLAIN });
+            c.restore();
+        }
+        self.board(c, m, 1380.0);
+    }
+
     fn winner(&mut self, c: &mut Canvas, m: &Model, r: &Outcome) {
         if self.won.map_or(true, |(key, _)| key != r.key) {
             self.won = Some((r.key, self.clock));
         }
         let q = self.clock - self.won.map_or(self.clock, |w| w.1);
+        if r.draw {
+            self.draw_card(c, m, r, q);
+            return;
+        }
         let open = 1600.0 * out(q / 0.35);
         c.save();
         c.save();

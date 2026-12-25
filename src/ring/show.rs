@@ -24,7 +24,7 @@ const TICKER: [&str; 8] = [
     "TOP FAN IN EACH CORNER WEARS THE CROWN",
     "MORE FANS IN YOUR CORNER, MORE FINISHERS",
     "SHARE THE LIVE AND BRING BACKUP",
-    "EVERY MOVE IS FREE, JUST TYPE IT",
+    "TYPE YOUR MOVE",
     "TYPE AN ACTION BELOW TO FIGHT",
 ];
 
@@ -168,6 +168,7 @@ pub struct Show {
     slow: f64,
     bell: f64,
     force_bell: bool,
+    out_seq: u64,
     rest: f64,
     looks: [bool; 2],
     clip: Option<Clip>,
@@ -228,6 +229,7 @@ impl Show {
             slow: 0.0,
             bell: 0.0,
             force_bell: false,
+            out_seq: 0,
             rest: 0.0,
             looks: [false; 2],
             clip: None,
@@ -611,6 +613,7 @@ impl Show {
                 self.animate(Clip { by, ..Clip::new(Act::Save, side, 0) });
             }
             Event::Win { side, champion, mvp } => self.finish(side, champion, mvp),
+            Event::Draw => self.no_result(),
         }
     }
 
@@ -625,8 +628,10 @@ impl Show {
             Some(p) => vec![Line::Name(m.pair[side]), Line::Name(p[side])],
             None => vec![Line::Name(id), if champion { Line::Champion } else { Line::Win }],
         };
+        self.out_seq += 1;
         self.outcome = Some(Outcome {
-            key: (self.league.rec.season, self.league.rec.results.len()),
+            key: self.out_seq,
+            draw: false,
             side,
             name: ROSTER[id],
             partner: partner.map(|p| ROSTER[p]),
@@ -641,6 +646,27 @@ impl Show {
         self.rest = if champion { 16.0 } else { 9.0 };
         self.board_at = -99.0;
         self.save();
+    }
+
+    /// Time ran out with no move called: a draw, and the same pair goes again.
+    fn no_result(&mut self) {
+        self.pin_next = None;
+        self.clip = None;
+        self.out_seq += 1;
+        self.outcome = Some(Outcome {
+            key: self.out_seq,
+            draw: true,
+            side: 0,
+            name: "",
+            partner: None,
+            title: false,
+            mvp: None,
+            next: self.league.up_next(),
+            by_pin: false,
+        });
+        self.rest = 9.0;
+        self.board_at = -99.0;
+        self.dirty = true;
     }
 
     // ---- viewers ----
@@ -981,6 +1007,7 @@ impl Show {
             "overtime": m.overtime, "hype": m.hype.floor(), "hype_mode": m.surge > 0.0,
             "pin": m.pin.as_ref().map(|p| json!({"down": COLORS[1 - p.side], "cheers": p.cheers.min(p.need), "need": p.need, "left": p.left.ceil()})),
             "winner": m.winner.map(|i| ROSTER[ids[i]]),
+            "draw": m.phase == Phase::Result && m.winner.is_none(),
             "top_fans": board,
         })
     }

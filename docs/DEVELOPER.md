@@ -192,8 +192,11 @@ assets/ring/         portraits, icons, arena, two fonts, the announcer recording
   per viewer). Cheers fill the corner's finisher bar; a full bar fires the wrestler's finisher.
 - **Moves only happen when chat calls them.** The wrestlers do not attack on their own; a move is
   played when a viewer calls it (`SLAP`, `DROPKICK`, `SLAM`, ...) or when cheering charges a
-  finisher. A match with no calls plays out its clock, goes to 5 seconds of overtime, and the corner
-  with more momentum (or a coin flip on a tie) takes the win.
+  finisher. A match where nobody calls a move is a draw: `League::draw` ends it with no winner, no
+  bracket result, and the same pair runs again; the card reads `DRAW`, `TIME RAN OUT`,
+  `NO MOVE WAS CALLED`, `TYPE A MOVE TO FIGHT`. A match where moves were called but health is level
+  goes to 5 seconds of overtime (`NEXT LEAD WINS`), then the corner with more momentum (coin flip on
+  a tie) takes the win.
 - **Banner ticker:** `TICKER` in `show.rs` scrolls one line at a time, including
   `TYPE AN ACTION BELOW TO FIGHT`.
 - **Moves are free.** No currency: a viewer calls a move and it plays. Limits are per match (one

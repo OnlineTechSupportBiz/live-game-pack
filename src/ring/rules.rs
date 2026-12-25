@@ -136,6 +136,8 @@ pub enum Event {
     Pin { side: usize },
     Kickout { side: usize, by: Option<By>, free: bool },
     Win { side: usize, champion: bool, mvp: Option<String> },
+    /// Time ran out before anybody called a move.
+    Draw,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -298,6 +300,8 @@ pub struct Bout {
     pub by_pin: bool,
     pub pin: Option<Pin>,
     pub overtime: bool,
+    /// Moves called by viewers in this match.
+    pub moves: u32,
     pub elapsed: f64,
     pub stand: [bool; 2],
     pub kickouts: [u32; 2],
@@ -404,6 +408,7 @@ impl Bout {
             by_pin: false,
             pin: None,
             overtime: false,
+            moves: 0,
             elapsed: 0.0,
             stand: [false; 2],
             kickouts: [0; 2],
@@ -710,6 +715,22 @@ impl League {
         self.events.push(Event::Win { side, champion, mvp });
     }
 
+    /// Ends a match nobody played: no winner, no result recorded, so the same pair runs again.
+    fn draw(&mut self) {
+        if self.bout.phase != Phase::Running {
+            return;
+        }
+        self.bout.queue.clear();
+        let m = &mut self.bout;
+        m.phase = Phase::Result;
+        m.winner = None;
+        m.by_pin = false;
+        m.cooldown = 0.0;
+        m.pin = None;
+        m.surge = 0.0;
+        self.events.push(Event::Draw);
+    }
+
     /// Drops the longest-absent viewers so the save file never grows without end.
     fn trim(&mut self) {
         let total = self.rec.fans.len();
@@ -904,6 +925,7 @@ impl League {
         }
         self.join(id, side);
         self.points(id, side, 3.0);
+        self.bout.moves += 1;
         let name = self.fan_name(id);
         let who = id.to_string();
         let m = &mut self.bout;
@@ -1094,6 +1116,11 @@ impl League {
                     self.finish(side);
                     break;
                 }
+                if m.moves == 0 {
+                    // Nobody called a move all match: call it a draw.
+                    self.draw();
+                    break;
+                }
                 if !m.overtime {
                     self.events.push(Event::Overtime);
                     m.overtime = true;
@@ -1166,7 +1193,7 @@ mod tests {
     fn every_tournament_crowns_a_champion() {
         let chat = |n: usize| ["go", "slap", "dropkick", "slam", "heal", "block", "reverse", "finisher", "save", "tag"][n % 10];
         for mode in Mode::ALL {
-            for fans in [0, 1, 3, 40, 300] {
+            for fans in [1, 3, 40, 300] {
                 let mut l = League::new(None, 5);
                 l.restart(mode);
                 let played = season(&mut l, fans, chat);
@@ -1185,7 +1212,7 @@ mod tests {
     #[test]
     fn a_save_file_brings_everything_back() {
         let mut l = League::new(None, 3);
-        season(&mut l, 12, |_| "go");
+        season(&mut l, 12, |n| ["go", "slap"][n % 2]);
         let text = serde_json::to_string(&l.rec).unwrap();
         let back = League::new(Some(serde_json::from_str(&text).unwrap()), 8);
         assert_eq!(back.rec.careers, l.rec.careers);

@@ -184,9 +184,10 @@ the same (A, B, C or D).
 | `ALT 1` to `ALT 16`, `HOME 1` to `HOME 16` | Vote on a wrestler's gear |
 
 Every move is free: chat types an action and it plays. One FINISHER per match for each corner, two HEALs,
-three defenses and one SAVE, with a short cooldown between hits. Follows and shares get a shout-out on
-stage. Gifts do not change the match. Your own comments never count, so you can post the instructions in
-chat yourself.
+three defenses and one SAVE, with a short cooldown between hits. If the clock runs out and nobody called
+a move, the match is a draw and the same pair runs again. Follows and shares get a shout-out on stage.
+Gifts do not change the match. Your own comments never count, so you can post the instructions in chat
+yourself.
 
 Works with TikTok LIVE and Twitch chat. Pick either bridge (or one at a time) - both send chat to the
 same local game API.

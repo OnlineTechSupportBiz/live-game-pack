@@ -85,6 +85,9 @@ docs/             this file and media/ (screenshots, demo.gif, demo.mp4)
   written to `data/ring-royale.error.txt`.
 - **Late votes.** For 12 seconds after a vote closes, a lone `A` to `D` or `1` to `4` is ignored,
   because `B` also means the blue corner.
+- **Pausing.** While the vote box is up every game clock stands still. Crossword and Word Finder
+  freeze their deadlines (`pause()`, resumed on the next `tick`), Territory Wars shifts its
+  timestamps with `Game::shift_time`, and Ring Royale stops advancing.
 - **Leaders card.** Crossword and Word Finder show the top 5 card on a solved or timed-out board.
   Ring Royale has its own winner screen; Territory Wars has the podium.
 
@@ -107,8 +110,13 @@ docs/             this file and media/ (screenshots, demo.gif, demo.mp4)
 - Chat text is normalised (`normalize_word`) and matched against unsolved entries. A correct answer
   fills the cells, scores a point for the viewer and shows the solver on the board.
 - `demo_step` lets `--demo` solve one entry at a time. One new board is one pack round.
-- `snapshot()` returns `phase` (`play`/`solved`/`timeup`), `time_left`, `countdown`, `grid`,
-  `entries`, `scores` and `recent` for the UI and the API.
+- When the board is fully solved the phase is `solved` (leaders card straight away). When the clock
+  runs out the phase is `reveal` for 4 seconds (`REVEAL_TIME`), which lights every answer, and then
+  `timeup` for the leaders card and the next-board countdown. A new board clears the player list, so
+  each round has its own leaderboard.
+- `snapshot()` returns `phase` (`play`/`solved`/`reveal`/`timeup`), `time_left`, `countdown`, `grid`
+  (cells carry `s` for solved and `r` for time-up reveal), `entries`, `scores` and `recent` for the
+  UI and the API.
 
 ## Game 2: Word Finder (`xs.rs`, `xs_gen.rs`)
 
@@ -116,8 +124,11 @@ docs/             this file and media/ (screenshots, demo.gif, demo.mp4)
 - Same 5 minute clock and 15 second countdown as Crossword.
 - Chat text is normalised and looked up in the hidden word list. A found word lights up its cells
   and scores a point; the count above the board ticks down.
-- `demo_step` finds one hidden word at a time.
-- `snapshot()` returns `phase`, `time_left`, `countdown`, `grid`, `entries`, `scores`, `recent` and
+- `demo_step` finds one hidden word at a time. A new board clears the player list.
+- Same time-up flow as Crossword: `reveal` lights the hidden words for 4 seconds (`REVEAL_TIME`),
+  then `timeup` shows the leaders card.
+- `snapshot()` returns `phase` (`play`/`solved`/`reveal`/`timeup`), `time_left`, `countdown`, `grid`
+  (cells carry `s` for found and `r` for time-up reveal), `entries`, `scores`, `recent` and
   `remaining`.
 
 ## Game 3: Territory Wars (`engine.rs`, `ui.rs`, `gpu.rs`)

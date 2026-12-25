@@ -17,13 +17,15 @@ setup maze. Start the app, start your live, let chat take over.
 
 ### 🔤 Crossword
 Clues sit above the board. Chat types the answer, it fills in gold, and the fastest viewers climb the
-scoreboard.
+scoreboard. When the clock runs out the rest of the answers light up in blue for a few seconds before
+the leaders card.
 
 ![Crossword](docs/media/crossword.png)
 
 ### 🔍 Word Finder
 A big letter grid with hidden words. Chat calls out a word they spot, it lights up, and the count above
-the board ticks down to zero.
+the board ticks down to zero. When time runs out the words still hidden light up in blue for a few
+seconds before the leaders card.
 
 ![Word Finder](docs/media/wordfinder.png)
 
@@ -53,7 +55,8 @@ After every 2 rounds a voting box pops up right over the game:
 - **D** Ring Royale
 
 Viewers type **A**, **B**, **C** or **D** in chat. One vote per person, a new vote just replaces the old one,
-and live totals update in front of everyone. When the countdown ends, the winning game starts fresh.
+and live totals update in front of everyone. The game clock and the board pause while the vote box is
+open, and when the countdown ends the winning game starts fresh.
 The crowd is in charge.
 
 ![Voting box](docs/media/vote.png)

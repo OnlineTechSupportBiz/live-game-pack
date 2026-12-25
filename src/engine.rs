@@ -537,6 +537,38 @@ impl Game {
         self.emit(GameEvent::BattleStart);
     }
 
+    /// Moves every running clock forward, so time spent on the vote box does not count.
+    pub fn shift_time(&mut self, ms: i64) {
+        if ms <= 0 {
+            return;
+        }
+        self.now += ms;
+        self.last_tick_at += ms;
+        self.round_started_at += ms;
+        if let Some(t) = self.battle_started_at.as_mut() {
+            *t += ms;
+        }
+        self.phase_ends_at += ms;
+        self.featured_until += ms;
+        self.last_front_spawn_at += ms;
+        for f in &mut self.fronts {
+            f.started_at += ms;
+            f.expires_at += ms;
+        }
+        for s in &mut self.strikes {
+            s.launch_at += ms;
+            s.impact_at += ms;
+        }
+        for st in &mut self.states {
+            if st.shield_until > 0 {
+                st.shield_until += ms;
+            }
+        }
+        if let Some(r) = self.round_result.as_mut() {
+            r.at += ms;
+        }
+    }
+
     pub fn tick(&mut self, now: i64) {
         self.now = now;
         let dt = clamp((now - self.last_tick_at) as f64 / 1000.0, 0.0, 0.5);

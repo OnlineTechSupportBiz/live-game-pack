@@ -277,6 +277,9 @@ pub struct TerritoryWarsApp {
     audio: Audio,
     last_likes_total: u64,
     last_tick_sec: i32,
+    /// True while the pack's vote box covers the screen: the round clock stands still.
+    paused: bool,
+    paused_tick: i64,
 }
 
 struct Bench { frames: u32, cpu_ms_total: f64, draw_ms_total: f64, started: Instant, target: u32 }
@@ -313,7 +316,7 @@ impl TerritoryWarsApp {
             overlay_round: None, overlay_start: now, started: Instant::now(),
             aspect_fixes: 0, last_aspect_fix: Instant::now() - std::time::Duration::from_secs(1),
             shot, shot_sent: false, shot_saved: false, bench, audio,
-            last_likes_total: 0, last_tick_sec: -1,
+            last_likes_total: 0, last_tick_sec: -1, paused: false, paused_tick: 0,
         }
     }
 
@@ -582,6 +585,14 @@ impl TerritoryWarsApp {
     }
 
     /// Object-safe-free entry point from eframe.
+    /// Pauses the round clock while the pack's vote box is up.
+    pub fn set_paused(&mut self, on: bool) {
+        if on && !self.paused {
+            self.paused_tick = 0;
+        }
+        self.paused = on;
+    }
+
     pub fn frame(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let t0 = Instant::now();
         ctx.request_repaint();
@@ -593,8 +604,18 @@ impl TerritoryWarsApp {
                 Inbound::Skip => { self.game.skip_phase(now); }
             }
         }
-        self.game.tick(now);
-        if let Some(demo) = &mut self.demo { demo.tick(now, &mut self.game); }
+        if self.paused {
+            // Vote box up: move the round clocks along with the wall clock so the countdown reads
+            // as standing still, and leave the battle alone.
+            if self.paused_tick != 0 {
+                self.game.shift_time(now - self.paused_tick);
+            }
+            self.paused_tick = now;
+        } else {
+            self.paused_tick = 0;
+            self.game.tick(now);
+            if let Some(demo) = &mut self.demo { demo.tick(now, &mut self.game); }
+        }
         if now - self.last_wins_check > 5000 {
             self.last_wins_check = now;
             self.wins.ensure_today(&mut self.game);

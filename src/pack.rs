@@ -535,19 +535,23 @@ fn draw_grid(
             let y = gy + pad + r as f32 * (cell + 2.0);
             let cr = c.rect(x, y, cell, cell);
             let shown = cellv["s"].as_bool().unwrap_or(false);
-            if shown {
-                p.rect_filled(cr, c.cr(3.0), filled_fill);
-                p.rect_stroke(cr, c.cr(3.0), Stroke::new((1.0 * c.s).max(1.0), filled_fill), StrokeKind::Inside);
+            // Answers lit up when the clock runs out, before the leaders card.
+            let reveal = cellv["r"].as_bool().unwrap_or(false);
+            let lit = shown || reveal;
+            let fill = if shown { filled_fill } else { rgb(125, 211, 252) };
+            if lit {
+                p.rect_filled(cr, c.cr(3.0), fill);
+                p.rect_stroke(cr, c.cr(3.0), Stroke::new((1.0 * c.s).max(1.0), fill), StrokeKind::Inside);
             } else {
                 p.rect_filled(cr, c.cr(3.0), rgb(29, 41, 71));
                 p.rect_stroke(cr, c.cr(3.0), Stroke::new((1.0 * c.s).max(1.0), rgb(52, 70, 111)), StrokeKind::Inside);
             }
             let num = if numbered { cellv["n"].as_u64() } else { None };
             if let Some(nv) = num {
-                let ncol = if shown { rgb(107, 84, 16) } else { rgb(205, 218, 243) };
+                let ncol = if lit { rgb(107, 84, 16) } else { rgb(205, 218, 243) };
                 txt(p, c, x + 2.0, y, Align2::LEFT_TOP, &nv.to_string(), F_S8, cell_fs * 0.82, ncol);
             }
-            if shown {
+            if lit {
                 let ch = cellv["ch"].as_str().unwrap_or("");
                 if !ch.is_empty() {
                     let mut dx = 0.0;
@@ -633,8 +637,13 @@ impl eframe::App for LivePackApp {
             self.finish_vote(now);
         }
 
-        // 3. Tick the active game and render it.
+        // 3. Tick the active game and render it. The vote box pauses every game clock.
+        if self.vote.active {
+            self.cw.pause();
+            self.xs.pause();
+        }
         if self.mode == 2 {
+            self.tw.set_paused(self.vote.active);
             self.tw.frame(ctx, frame);
             // TxW refreshes its own state slot about every 125ms with the raw snapshot; keep the latest.
             if let Ok(slot) = self.tw_state.lock() {
@@ -718,10 +727,11 @@ impl LivePackApp {
             self.audio.play(Sound::RoundEnd, 0.9);
             self.solved_at = now;
         }
-        if (phase == "solved" || phase == "timeup") && (self.last_phase == "play" || self.last_phase.is_empty()) {
+        if phase == "reveal" && self.last_phase == "play" {
+            // Time ran out: the answers light up before the leaders card.
             self.audio.play(Sound::RoundEnd, 0.9);
         }
-        if phase != "play" {
+        if phase != "play" && phase != "reveal" {
             let sec = snap["countdown"].as_u64().unwrap_or(0) as i64;
             if sec != self.last_countdown_sec {
                 self.last_countdown_sec = sec;

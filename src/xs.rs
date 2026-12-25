@@ -11,6 +11,8 @@ use crate::words::WORDS;
 
 /// Round length for one board.
 pub const ROUND_TIME: Duration = Duration::from_secs(5 * 60);
+/// Time the hidden words stay lit before the leaders card appears.
+pub const REVEAL_TIME: Duration = Duration::from_secs(4);
 /// Countdown shown before the next board starts.
 pub const COUNTDOWN_TIME: Duration = Duration::from_secs(15);
 const RECENT_KEEP: usize = 8;
@@ -22,7 +24,9 @@ pub enum Phase {
     Play,
     /// Board fully solved: leaders + confetti, countdown to the next board.
     Solved,
-    /// Timer ran out: countdown to the next board.
+    /// Timer ran out: the hidden words light up on the board for a short pause first.
+    Reveal,
+    /// Leaders card: countdown to the next board.
     TimeUp,
 }
 
@@ -58,6 +62,8 @@ pub struct Game {
     deadline: Instant,
     phase_until: Instant,
     round_time: Duration,
+    /// Set while the vote box covers the screen, so the round clock stands still.
+    paused_at: Option<Instant>,
 }
 
 impl Game {
@@ -81,6 +87,7 @@ impl Game {
             deadline: Instant::now(),
             phase_until: Instant::now(),
             round_time: ROUND_TIME,
+            paused_at: None,
         };
         game.load_next_board();
         game
@@ -159,10 +166,23 @@ impl Game {
         let now = Instant::now();
         self.deadline = now + self.round_time;
         self.phase_until = now;
+        self.paused_at = None;
+    }
+
+    /// Stands the clock still while the vote box is up. `tick` moves it on again.
+    pub fn pause(&mut self) {
+        if self.paused_at.is_none() {
+            self.paused_at = Some(Instant::now());
+        }
     }
 
     pub fn tick(&mut self) {
         let now = Instant::now();
+        if let Some(p) = self.paused_at.take() {
+            let held = now.saturating_duration_since(p);
+            self.deadline += held;
+            self.phase_until += held;
+        }
         match self.phase {
             Phase::Play => {
                 if now >= self.deadline {
@@ -170,9 +190,15 @@ impl Game {
                         // Nobody scored in five minutes: just restart the timer on the same board.
                         self.deadline = now + self.round_time;
                     } else {
-                        self.phase = Phase::TimeUp;
-                        self.phase_until = now + COUNTDOWN_TIME;
+                        self.phase = Phase::Reveal;
+                        self.phase_until = now + REVEAL_TIME;
                     }
+                }
+            }
+            Phase::Reveal => {
+                if now >= self.phase_until {
+                    self.phase = Phase::TimeUp;
+                    self.phase_until = now + COUNTDOWN_TIME;
                 }
             }
             Phase::Solved | Phase::TimeUp => {
@@ -230,6 +256,13 @@ impl Game {
     }
 
     pub fn snapshot(&self) -> Value {
+        let revealing = matches!(self.phase, Phase::Reveal | Phase::TimeUp);
+        let mut word_cell = [[false; GRID]; GRID];
+        for e in &self.entries {
+            for &(r, c) in &e.cells {
+                word_cell[r][c] = true;
+            }
+        }
         let mut grid = Vec::with_capacity(GRID);
         for r in 0..GRID {
             let mut row = Vec::with_capacity(GRID);
@@ -237,6 +270,7 @@ impl Game {
                 row.push(json!({
                     "ch": self.letters[r][c].to_string(),
                     "s": self.revealed[r][c],
+                    "r": revealing && word_cell[r][c],
                 }));
             }
             grid.push(row);
@@ -270,18 +304,20 @@ impl Game {
             .map(|r| json!({ "name": r.name, "word": r.word }))
             .collect();
 
-        let now = Instant::now();
+        let now = self.paused_at.unwrap_or_else(Instant::now);
         let (phase, time_left, countdown) = match self.phase {
             Phase::Play => {
                 let left = self.deadline.saturating_duration_since(now);
                 (Phase::Play, secs_ceil(left), 0)
             }
             Phase::Solved => (Phase::Solved, 0, secs_ceil(self.phase_until.saturating_duration_since(now))),
+            Phase::Reveal => (Phase::Reveal, 0, secs_ceil(self.phase_until.saturating_duration_since(now))),
             Phase::TimeUp => (Phase::TimeUp, 0, secs_ceil(self.phase_until.saturating_duration_since(now))),
         };
         let phase_name = match phase {
             Phase::Play => "play",
             Phase::Solved => "solved",
+            Phase::Reveal => "reveal",
             Phase::TimeUp => "timeup",
         };
 

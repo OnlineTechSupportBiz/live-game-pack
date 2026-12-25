@@ -141,6 +141,12 @@ viewers comment a state to join and armies grind county by county.
   podium (`endCountdownSeconds`, default 20). `--fast` shortens all three for testing.
 - **Joining:** a state name or uppercase two-letter abbreviation claims the state and its home
   counties, and adds `join.troopsPerJoin` troops per additional joiner up to `join.maxTroops`.
+  `Map::parse_state` forgives typos: one edit (an adjacent swap counts as one) off any state name,
+  two off names of 10+ letters, and one off a 3 to 4 letter abbreviation when exactly one code is
+  that close; the longest name wins, so "Wes Virginia" is West Virginia. A message that still looks
+  like a state attempt (`Map::near_state`) gets a `Type a state name or code` toast so the viewer
+  knows to retry. Typing a different state after joining switches the viewer over (no extra join
+  troops, so hopping does not farm troops); repeating the same state stays a like-rally comment.
 - **Fronts:** each front is a queue of adjacent enemy or neutral counties. Capture chance per second
   scales with the squared attacker/defender troop ratio; both sides lose troops per step. Limits:
   `battle.maxFronts`, `maxFrontsPerAttacker`, `maxFrontsPerDefender`. Special `airRoutes` (Alaska to

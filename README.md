@@ -30,8 +30,9 @@ seconds before the leaders card.
 ![Word Finder](docs/media/wordfinder.png)
 
 ### 🗺️ Territory Wars
-Comment a US state to join the map. Armies push county by county, nukes fly, and the state holding the
-most land when the clock hits zero wins the round.
+Comment a US state to join the map. Typos are forgiven, and typing another state moves you over. Armies
+push county by county, nukes fly, and the state holding the most land when the clock hits zero wins the
+round.
 
 ![Territory Wars](docs/media/territory.png)
 

@@ -657,13 +657,19 @@ impl Game {
                                 self.apply_like(&user, bonus, now);
                                 json!({"ok": true, "type": "comment", "state": si, "likes": bonus})
                             } else {
-                                json!({"ok": false, "reason": "already-joined", "state": cur})
+                                self.switch_state(&user, si, now)
                             }
                         } else {
                             self.join(&user, si, now, text)
                         }
                     }
-                    None => json!({"ok": false, "reason": "no-state"}),
+                    None => {
+                        if self.map.near_state(text) {
+                            let text = "Type a state name or code".to_string();
+                            self.popup(Popup::Notice { text, state: None, user: Some(user.clone()) });
+                        }
+                        json!({"ok": false, "reason": "no-state"})
+                    }
                 }
             }
             "join" => {
@@ -673,7 +679,7 @@ impl Game {
                     _ => None,
                 };
                 match si {
-                    Some(si) if si < self.states.len() => self.join(&user, si, now, ""),
+                    Some(si) if si < self.states.len() => self.switch_state(&user, si, now),
                     _ => json!({"ok": false, "reason": "bad-state"}),
                 }
             }
@@ -707,26 +713,13 @@ impl Game {
         self.states[si].joins += 1;
 
         let claimed = !self.states[si].joined;
-        let gain;
-        if claimed {
-            self.states[si].joined = true;
-            self.states[si].alive = true;
-            self.states[si].troops = 0.0;
-            self.states[si].land = 0;
-            let cells = self.map.home_cells[si].clone();
-            for c in cells {
-                if self.owner[c] == -1 {
-                    self.owner[c] = si as i32;
-                    self.states[si].land += 1;
-                }
-            }
-            gain = self.cfg.join.base_troops;
-            self.add_troops(si, gain, user, gain);
-            self.seize_min_home(si, now);
+        let gain = if claimed {
+            self.claim_state(si, user, now)
         } else {
-            gain = self.cfg.join.troops_per_join;
+            let gain = self.cfg.join.troops_per_join;
             self.add_troops(si, gain, user, gain);
-        }
+            gain
+        };
 
         let land = self.states[si].land;
         self.popup(Popup::Join { user: user.clone(), state: si, claimed, troops: gain.round(), land });
@@ -736,6 +729,55 @@ impl Game {
         }
         self.apply_pending(si, user, now);
         json!({"ok": true, "state": si, "claimed": claimed, "land": self.states[si].land})
+    }
+
+    /// First claim on a state: it joins the map with its home land and the base troop grant.
+    fn claim_state(&mut self, si: usize, user: &User, now: i64) -> f64 {
+        self.states[si].joined = true;
+        self.states[si].alive = true;
+        self.states[si].troops = 0.0;
+        self.states[si].land = 0;
+        let cells = self.map.home_cells[si].clone();
+        for c in cells {
+            if self.owner[c] == -1 {
+                self.owner[c] = si as i32;
+                self.states[si].land += 1;
+            }
+        }
+        let gain = self.cfg.join.base_troops;
+        self.add_troops(si, gain, user, gain);
+        self.seize_min_home(si, now);
+        gain
+    }
+
+    /// A viewer who already joined types another state: they move over to it. No extra join
+    /// troops, so flipping between states is not a way to farm them.
+    fn switch_state(&mut self, user: &User, si: usize, now: i64) -> Value {
+        self.now = now;
+        if si >= self.states.len() { return json!({"ok": false, "reason": "bad-state"}); }
+        let Some(&cur) = self.viewer_state.get(&user.id) else { return self.join(user, si, now, ""); };
+        if self.phase == Phase::Ended {
+            let text = "Ceasefire. The next war starts in a moment.".to_string();
+            self.popup(Popup::Notice { text, state: Some(si), user: Some(user.clone()) });
+            return json!({"ok": false, "reason": "ended"});
+        }
+        if self.states[si].joined && !self.states[si].alive {
+            let text = format!("{} is out. Send a gift to revive it.", self.states[si].name);
+            self.popup(Popup::Notice { text, state: Some(si), user: Some(user.clone()) });
+            return json!({"ok": false, "reason": "eliminated"});
+        }
+        self.states[cur].viewers.retain(|v| v != &user.id);
+        self.viewer_state.insert(user.id.clone(), si);
+        self.states[si].viewers.push(user.id.clone());
+        if !self.states[si].joined {
+            self.claim_state(si, user, now);
+            let text = format!("{} claims {}.", user.name, self.states[si].name);
+            self.add_feed("join", text, Some(si));
+        }
+        let text = format!("switches to {}", self.states[si].name);
+        self.popup(Popup::Notice { text, state: Some(si), user: Some(user.clone()) });
+        self.apply_pending(si, user, now);
+        json!({"ok": true, "state": si, "switched": true, "from": cur})
     }
 
     fn dist2_to_state(&self, cell: usize, si: usize) -> f32 {

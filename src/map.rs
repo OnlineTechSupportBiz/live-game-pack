@@ -140,43 +140,95 @@ impl Map {
         self.by_abbr.get(&abbr.to_uppercase()).copied()
     }
 
-    /// Mirrors the JS buildStateLookup().parse: full names and DC aliases in any case, a
-    /// two-letter message alone in any case, or an uppercase two-letter token in a sentence.
+    /// State lookup for chat: full names and DC aliases in any case, a two-letter message alone
+    /// in any case, or an uppercase two-letter token in a sentence. Close spellings are forgiven
+    /// (one letter off a full name, or a handful of letters off an abbreviation) so a typo joins
+    /// the state the viewer meant instead of being ignored or landing on a shorter name.
     pub fn parse_state(&self, text: &str) -> Option<usize> {
-        let limited: String = text.chars().take(200).collect();
-        let mut clean = String::with_capacity(limited.len());
-        let mut last_space = true;
-        for ch in limited.chars() {
-            if ch.is_ascii_alphabetic() {
-                clean.push(ch);
-                last_space = false;
-            } else if !last_space {
-                clean.push(' ');
-                last_space = true;
-            }
-        }
-        let clean = clean.trim().to_string();
+        let clean = clean_words(text);
         if clean.is_empty() { return None; }
         let lower = clean.to_ascii_lowercase();
         if let Some(&idx) = self.aliases.get(&lower) { return Some(idx); }
+        if let Some(&idx) = self.by_name.get(&lower) { return Some(idx); }
         if clean.len() == 2 {
             if let Some(&idx) = self.by_abbr.get(&clean.to_ascii_uppercase()) { return Some(idx); }
-        }
-        for (name, idx) in &self.name_order {
-            if lower == *name
-                || lower.starts_with(&format!("{name} "))
-                || lower.ends_with(&format!(" {name}"))
-                || lower.contains(&format!(" {name} "))
-            {
-                return Some(*idx);
-            }
         }
         for token in clean.split(' ') {
             if token.len() == 2 && token.chars().all(|c| c.is_ascii_uppercase()) {
                 if let Some(&idx) = self.by_abbr.get(token) { return Some(idx); }
             }
         }
-        None
+        // A short all-letter message that misses every abbreviation: take the one abbreviation it
+        // is a single edit away from, as long as exactly one code is that close.
+        if clean.len() >= 3 && clean.len() <= 4 && clean.chars().all(|c| c.is_ascii_alphabetic()) {
+            let up = clean.to_ascii_uppercase();
+            let mut best: Option<usize> = None;
+            let mut ties = 0usize;
+            let mut best_dist = usize::MAX;
+            for (abbr, &idx) in &self.by_abbr {
+                if !within(&up, abbr, 1) { continue; }
+                let dist = if up == *abbr { 0 } else { 1 };
+                if dist < best_dist {
+                    best_dist = dist;
+                    best = Some(idx);
+                    ties = 1;
+                } else if dist == best_dist && best != Some(idx) {
+                    ties += 1;
+                }
+            }
+            if ties == 1 {
+                if let Some(idx) = best { return Some(idx); }
+            }
+        }
+        // Full names anywhere in the message, allowing one wrong letter per name. Longer names
+        // win, so "Wes Virginia" picks West Virginia rather than the Virginia inside it.
+        let words: Vec<&str> = lower.split(' ').collect();
+        let mut best: Option<(usize, usize)> = None; // (name length, distance)
+        let mut best_idx: Option<usize> = None;
+        let mut ties = 0usize;
+        for start in 0..words.len() {
+            for len in 1..=2usize.min(words.len() - start) {
+                let window = words[start..start + len].join(" ");
+                for (name, idx) in &self.name_order {
+                    let limit = if name.len() >= 10 { 2 } else { 1 };
+                    if name.len() < 4 || !within(&window, name, limit) { continue; }
+                    let dist = osa_distance(&window, name);
+                    let score = (name.len(), usize::MAX - dist);
+                    match best {
+                        None => {
+                            best = Some(score);
+                            best_idx = Some(*idx);
+                            ties = 1;
+                        }
+                        Some(b) if score > b => {
+                            best = Some(score);
+                            best_idx = Some(*idx);
+                            ties = 1;
+                        }
+                        Some(b) if score == b && best_idx != Some(*idx) => ties += 1,
+                        _ => {}
+                    }
+                }
+            }
+        }
+        if ties == 1 { best_idx } else { None }
+    }
+
+    /// True when a message that matched no state still looks like a state attempt, so the game
+    /// can tell that viewer to try again instead of staying silent.
+    pub fn near_state(&self, text: &str) -> bool {
+        let clean = clean_words(text);
+        if clean.is_empty() { return false; }
+        let words: Vec<&str> = clean.split(' ').collect();
+        if words.len() > 2 { return false; }
+        if clean.len() >= 2 && clean.len() <= 4 && clean.chars().all(|c| c.is_ascii_uppercase()) {
+            return true;
+        }
+        let lower = clean.to_ascii_lowercase();
+        self.name_order
+            .iter()
+            .any(|(name, _)| name.len() >= 4 && within(&lower, name, if name.len() >= 6 { 2 } else { 1 }))
+            || self.by_abbr.keys().any(|abbr| within(&clean.to_ascii_uppercase(), abbr, 1))
     }
 
     /// County polygon triangulation for the GPU fill pipeline. Every ring is triangulated
@@ -357,4 +409,51 @@ pub fn hsl_to_rgb(h: f64, s: f64, l: f64) -> [u8; 3] {
         _ => (c, 0.0, x),
     };
     [((r + m) * 255.0).round() as u8, ((g + m) * 255.0).round() as u8, ((b + m) * 255.0).round() as u8]
+}
+
+/// Letters and single spaces only, capped at 200 characters, so "New-York!!" reads "New York".
+fn clean_words(text: &str) -> String {
+    let limited: String = text.chars().take(200).collect();
+    let mut clean = String::with_capacity(limited.len());
+    let mut last_space = true;
+    for ch in limited.chars() {
+        if ch.is_ascii_alphabetic() {
+            clean.push(ch);
+            last_space = false;
+        } else if !last_space {
+            clean.push(' ');
+            last_space = true;
+        }
+    }
+    clean.trim().to_string()
+}
+
+/// Edit distance (with one adjacent swap counted as one edit) of at most `max`, enough to
+/// forgive a typo like "Texsa" or "Califronia".
+fn within(a: &str, b: &str, max: usize) -> bool {
+    within_distance(a, b, max).is_some()
+}
+
+fn osa_distance(a: &str, b: &str) -> usize {
+    within_distance(a, b, a.len().max(b.len())).unwrap_or(usize::MAX)
+}
+
+fn within_distance(a: &str, b: &str, max: usize) -> Option<usize> {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    if a.len().abs_diff(b.len()) > max { return None; }
+    let mut d = vec![vec![0usize; b.len() + 1]; a.len() + 1];
+    for i in 0..=a.len() { d[i][0] = i; }
+    for j in 0..=b.len() { d[0][j] = j; }
+    for i in 1..=a.len() {
+        for j in 1..=b.len() {
+            let cost = usize::from(a[i - 1] != b[j - 1]);
+            let mut best = (d[i - 1][j] + 1).min(d[i][j - 1] + 1).min(d[i - 1][j - 1] + cost);
+            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                best = best.min(d[i - 2][j - 2] + 1);
+            }
+            d[i][j] = best;
+        }
+    }
+    let dist = d[a.len()][b.len()];
+    if dist <= max { Some(dist) } else { None }
 }

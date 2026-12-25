@@ -1,5 +1,4 @@
 // Ring Royale: match rules and league records. There is no drawing, sound or networking in here.
-// Viewers only ever spend Ring Coins, which are free points with no cash value.
 use super::chat::{self, Call};
 use crate::rng::Mulberry32;
 use serde::{Deserialize, Serialize};
@@ -38,19 +37,6 @@ pub enum Move {
 }
 
 impl Move {
-    pub fn cost(self) -> i64 {
-        match self {
-            Move::Slap => 10,
-            Move::Block => 15,
-            Move::Dropkick => 25,
-            Move::Bodyslam | Move::Heal => 50,
-            Move::Reverse => 75,
-            Move::Finisher => 150,
-            Move::Save => 200,
-            Move::Tag => 0,
-        }
-    }
-
     /// Damage of the attacks. Everything else returns None.
     pub fn damage(self) -> Option<i32> {
         match self {
@@ -162,7 +148,6 @@ pub struct Career {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Fan {
     pub name: String,
-    pub coins: i64,
     pub day: String,
     #[serde(default)]
     pub days: u32,
@@ -356,7 +341,6 @@ pub enum Reply {
     Wait(usize),
     /// A newcomer who has not picked a corner yet.
     Hello,
-    CoinsShort { side: usize, coins: i64 },
     /// The move was refused, so the comment counted as a cheer.
     Refused(&'static str),
 }
@@ -530,13 +514,13 @@ impl League {
         &mut self.rec.night
     }
 
-    /// Finds or creates a viewer. First visits start with 100 coins and each new day adds 200.
+    /// Finds or creates a viewer, and tracks the days they show up on.
     fn fan(&mut self, id: &str, name: &str) -> &mut Fan {
         let day = today(0);
         let shown = clean_name(name);
         let mut back = 0;
         let f = self.rec.fans.entry(id.to_string()).or_insert_with(|| Fan {
-            name: String::new(), coins: 100, day: day.clone(), days: 1, club: None, wins: 0, matches: 0, mvps: 0, recruit: None, side: None, heard: None,
+            name: String::new(), day: day.clone(), days: 1, club: None, wins: 0, matches: 0, mvps: 0, recruit: None, side: None, heard: None,
         });
         if !shown.is_empty() {
             f.name = shown;
@@ -544,7 +528,6 @@ impl League {
             f.name = "Fan".into();
         }
         if day > f.day {
-            f.coins += 200;
             f.days = if f.day == today(-1) { f.days.max(1) + 1 } else { 1 };
             f.day = day;
             back = f.days;
@@ -617,7 +600,6 @@ impl League {
         }
         self.rec.seeds = order;
         self.rec.results.clear();
-        self.refund();
         self.reset_bout();
     }
 
@@ -637,14 +619,6 @@ impl League {
             }
         }
         n
-    }
-
-    fn refund(&mut self) {
-        for q in std::mem::take(&mut self.bout.queue) {
-            if let Some(f) = self.rec.fans.get_mut(&q.id) {
-                f.coins += q.mv.cost();
-            }
-        }
     }
 
     fn points(&mut self, id: &str, side: usize, n: f64) {
@@ -679,7 +653,8 @@ impl League {
         if self.bout.phase != Phase::Running {
             return;
         }
-        self.refund();
+        // Calls that never came up are dropped with the end of the match.
+        self.bout.queue.clear();
         let m = &mut self.bout;
         let (winner, loser) = (m.pair[side], m.pair[1 - side]);
         m.by_pin = m.pin.is_some();
@@ -713,13 +688,8 @@ impl League {
         for id in self.bout.joined.clone() {
             let Some(f) = self.rec.fans.get_mut(&id) else { continue };
             f.matches += 1;
-            f.coins += 25;
             if f.side == Some(side) {
                 f.wins += 1;
-                f.coins += 50;
-            }
-            if f.matches % 5 == 0 {
-                f.coins += 100;
             }
             let pts = self.bout.score.get(&id).copied().unwrap_or(0.0);
             if pts > 0.0 {
@@ -734,7 +704,6 @@ impl League {
         }
         let mvp = top[side].clone();
         if let Some(f) = mvp.as_ref().and_then(|id| self.rec.fans.get_mut(id)) {
-            f.coins += 50;
             f.mvps += 1;
         }
         self.trim();
@@ -923,7 +892,7 @@ impl League {
             }
         }
         if mv == Move::Finisher && m.used.finisher[side] > 0 {
-            return no("One bought finisher per match");
+            return no("One finisher per match");
         }
         if mv.damage().is_some() {
             if m.queue.iter().any(|q| q.id == id) {
@@ -933,12 +902,7 @@ impl League {
                 return no("Three moves are already up next");
             }
         }
-        let coins = self.rec.fans.get(id).map(|f| f.coins).unwrap_or(0);
-        if coins < mv.cost() {
-            return Err(Reply::CoinsShort { side, coins: mv.cost() - coins });
-        }
         self.join(id, side);
-        self.rec.fans.get_mut(id).expect("known fan").coins -= mv.cost();
         self.points(id, side, 3.0);
         let name = self.fan_name(id);
         let who = id.to_string();
@@ -1018,9 +982,6 @@ impl League {
         if let Some(c) = r.club {
             self.fan(id, name).club = Some(c);
             return Reply::Note(format!("CLUB {}", c + 1));
-        }
-        if r.coins {
-            return Reply::Note(format!("{} COINS", self.fan(id, name).coins));
         }
         let known = self.rec.fans.get(id).and_then(|f| f.side);
         let Some(mut side) = r.side.or(known).or(r.soft) else { return Reply::Hello };
@@ -1188,7 +1149,6 @@ mod tests {
                 let m = &l.bout;
                 assert!(m.hp.iter().all(|h| (0..=100).contains(h)), "health out of range: {:?}", m.hp);
                 assert!(m.momentum.iter().all(|h| (0.0..=100.0).contains(h)));
-                assert!(l.rec.fans.values().all(|f| f.coins >= 0), "nobody may owe coins");
                 assert!(time < 1200.0, "a match must end");
             }
             matches += 1;
@@ -1238,7 +1198,7 @@ mod tests {
     }
 
     #[test]
-    fn cheers_save_a_pinned_wrestler_and_moves_cost_coins() {
+    fn cheers_save_a_pinned_wrestler_and_moves_are_free() {
         let mut l = League::new(None, 1);
         l.say("ana", "red", "Ana");
         l.say("ben", "blue", "Ben");
@@ -1246,7 +1206,6 @@ mod tests {
         l.bout.hp = [100, 5];
         l.tick(3.0);
         assert_eq!(l.say("ana", "slap", "Ana"), Reply::Done);
-        assert_eq!(l.rec.fans["ana"].coins, 90);
         while l.bout.pin.is_none() {
             l.tick(0.1);
         }
@@ -1260,7 +1219,7 @@ mod tests {
         }
         assert_eq!((l.bout.phase, l.bout.hp[1], l.bout.kickouts[1]), (Phase::Running, 15, 1));
         l.tick(0.4);
-        assert!(matches!(l.say("ben", "finisher", "Ben"), Reply::CoinsShort { side: 1, coins: 50 }));
+        assert_eq!(l.say("ben", "finisher", "Ben"), Reply::Done);
     }
 
     #[test]

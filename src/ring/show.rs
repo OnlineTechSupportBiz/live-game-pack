@@ -24,7 +24,7 @@ const TICKER: [&str; 8] = [
     "TOP FAN IN EACH CORNER WEARS THE CROWN",
     "MORE FANS IN YOUR CORNER, MORE FINISHERS",
     "SHARE THE LIVE AND BRING BACKUP",
-    "TYPE COINS TO SEE YOUR BALANCE",
+    "EVERY MOVE IS FREE, JUST TYPE IT",
     "TYPE AN ACTION BELOW TO FIGHT",
 ];
 
@@ -692,7 +692,6 @@ impl Show {
                 }
             }
             Reply::Wait(side) => self.pop(side, id, "", false),
-            Reply::CoinsShort { side, coins } => self.pop(side, id, format!("{coins} COINS SHORT"), false),
             Reply::Hello => {
                 if self.now - self.invited_at > 12.0 && self.picture.quiet() {
                     self.invited_at = self.now;

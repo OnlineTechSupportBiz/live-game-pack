@@ -178,16 +178,15 @@ the same (A, B, C or D).
 | `DROPKICK`, `SLAP`, `SLAM`, `FINISHER` | Call a move for your corner |
 | `HEAL`, `BLOCK`, `REVERSE`, `SAVE` | Protect your wrestler |
 | `TAG` | Bring in the partner in a tag match |
-| `COINS` | Show your Ring Coins on screen |
 | `KICK OUT`, `GET UP` | Cheer a pinned wrestler back into the match |
 | `VOTE 1` to `VOTE 3` | Vote on the look of a future recruit |
 | `CLUB 1` to `CLUB 16` | Join a wrestler's fan club |
 | `ALT 1` to `ALT 16`, `HOME 1` to `HOME 16` | Vote on a wrestler's gear |
 
-Moves cost Ring Coins, which are free points with no cash value. Viewers get 100 for joining, 25 for every
-match they cheer in, 50 more when their corner wins, and 200 for coming back on another day. Follows and
-shares get a shout-out on stage. Gifts do not change the match. Your own comments never count, so you can
-post the instructions in chat yourself.
+Every move is free: chat types an action and it plays. One FINISHER per match for each corner, two HEALs,
+three defenses and one SAVE, with a short cooldown between hits. Follows and shares get a shout-out on
+stage. Gifts do not change the match. Your own comments never count, so you can post the instructions in
+chat yourself.
 
 Works with TikTok LIVE and Twitch chat. Pick either bridge (or one at a time) - both send chat to the
 same local game API.

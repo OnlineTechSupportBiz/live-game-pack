@@ -191,19 +191,19 @@ assets/ring/         portraits, icons, arena, two fonts, the announcer recording
 - **Cheering:** after picking a corner, every comment is a cheer (throttled to one per 0.35 seconds
   per viewer). Cheers fill the corner's finisher bar; a full bar fires the wrestler's finisher.
 - **Moves only happen when chat calls them.** The wrestlers do not attack on their own; a move is
-  played when a viewer calls it (`SLAP`, `DROPKICK`, `SLAM`, ...) or when cheering pays for a
+  played when a viewer calls it (`SLAP`, `DROPKICK`, `SLAM`, ...) or when cheering charges a
   finisher. A match with no calls plays out its clock, goes to 5 seconds of overtime, and the corner
   with more momentum (or a coin flip on a tie) takes the win.
 - **Banner ticker:** `TICKER` in `show.rs` scrolls one line at a time, including
   `TYPE AN ACTION BELOW TO FIGHT`.
-- **Moves cost Ring Coins** (`rules.rs::Move::cost`): SLAP 10, BLOCK 15, DROPKICK 25, SLAM and HEAL
-  50, REVERSE 75, FINISHER 150, SAVE 200, TAG free. Coin income: 100 on joining, 200 per new day, 25
-  per match joined, 50 for a win, 100 every 5th match, 50 for corner MVP. `COINS` shows a balance.
+- **Moves are free.** No currency: a viewer calls a move and it plays. Limits are per match (one
+  FINISHER per corner, two HEALs, three defenses, one SAVE), a three-deep queue per corner, one call
+  per viewer in the queue and the global 1.35 second cooldown between hits.
 - **Hype:** likes/taps feed a shared hype meter (`tap`); a full meter starts a 15 second surge where
   every cheer counts double. Taps from viewers without a corner do not score.
 - **Pins:** at zero HP a pin starts and the pinned corner must cheer the count out; `KICK OUT` /
   `GET UP` are free cheers, `SAVE`/`HEAL` are paid options.
-- **Chat commands:** `RED`/`BLUE` or a wrestler name, move names and synonyms, `KICK OUT`, `COINS`,
+- **Chat commands:** `RED`/`BLUE` or a wrestler name, move names and synonyms, `KICK OUT`,
   `VOTE 1..3`, `CLUB 1..16`, `ALT n`/`HOME n` (gear votes). Matching folds styled and accented
   letters and accepts a few languages (`chat.rs`).
 - **Tournaments:** `classic`, `cage`, `tag` and `royale`, rotating after each final when
@@ -211,7 +211,7 @@ assets/ring/         portraits, icons, arena, two fonts, the announcer recording
 - **Gifts are cosmetic here:** `show.rs` handles `chat`, `like`, `follow`, `subscribe` and `share`
   events; `gift` events fall through and change nothing.
 - **Save file:** `data/ring-royale.json` beside the executable (`RING_SAVE_FILE` overrides). Holds
-  the bracket, records, fans and Ring Coins, capped at 4000 fans. A demo never reads or writes it.
+  the bracket, records and fans, capped at 4000 fans. A demo never reads or writes it.
   A damaged file is kept as `ring-royale.damaged.json`. Saves are atomic (temp + rename) and happen
   at match end, on leave, every 20 seconds while dirty, and on drop.
 - **Host:** the bridges mark the streamer's own events with `"host": true`; Ring Royale skips those.

@@ -15,7 +15,6 @@ pub struct Reading {
     /// Wrestler and true for the alternate gear.
     pub look: Option<(usize, bool)>,
     pub vote: Option<u8>,
-    pub coins: bool,
     pub empty: bool,
 }
 
@@ -183,10 +182,6 @@ pub fn read(text: &str, pair: Option<[usize; 2]>) -> Reading {
             out.vote = n.parse().ok();
             return out;
         }
-        ["coin" | "coins" | "points" | "balance"] | ["my", "coin" | "coins" | "points" | "balance"] => {
-            out.coins = true;
-            return out;
-        }
         _ => {}
     }
 
@@ -265,12 +260,11 @@ mod tests {
     }
 
     #[test]
-    fn clubs_gear_votes_and_balance() {
+    fn clubs_gear_and_votes() {
         assert_eq!(read("CLUB 16", PAIR).club, Some(15));
         assert_eq!(read("club 17", PAIR).club, None);
         assert_eq!(read("alt 3", PAIR).look, Some((2, true)));
         assert_eq!(read("HOME 3", PAIR).look, Some((2, false)));
         assert_eq!(read("vote 2", PAIR).vote, Some(2));
-        assert!(read("my coins", PAIR).coins);
     }
 }

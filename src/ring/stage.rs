@@ -227,18 +227,6 @@ fn icon(c: &mut Canvas, mv: Move, x: f32, y: f32, size: f32, dim: bool) {
     c.picture(Tex::Icons, [u / 940.0, v / 470.0, (u + 227.0) / 940.0, (v + 227.0) / 470.0], [x - size / 2.0, y - size / 2.0, size, size], [a, a]);
 }
 
-fn coin(c: &mut Canvas, x: f32, y: f32, r: f32) {
-    c.save();
-    c.translate(x, y);
-    c.circle(0.0, r * 0.12, r, rgb(0xa85d00));
-    c.circle(0.0, 0.0, r, Paint::Ramp([-r, -r], [r, r], &[rgb(0xfff27a), rgb(0xffb200)]));
-    let ring = c.circle_points(0.0, 0.0, r * 0.78);
-    c.stroke(&ring, true, r * 0.14, rgb(0xc47a00));
-    let crown = [[-0.5, -0.3], [-0.24, -0.02], [0.0, -0.5], [0.24, -0.02], [0.5, -0.3], [0.36, 0.38], [-0.36, 0.38]];
-    c.fill(&crown.map(|[a, b]| [a * r, b * r]), rgb(0xb86f00));
-    c.restore();
-}
-
 fn crown(c: &mut Canvas, x: f32, y: f32, s: f32) {
     let p = [[-1.0, -0.55], [-0.45, 0.0], [0.0, -0.95], [0.45, 0.0], [1.0, -0.55], [0.68, 0.6], [-0.68, 0.6]];
     c.shape(&p.map(|[a, b]| [x + a * s, y + b * s]), GOLD, INK, s * 0.22);
@@ -896,7 +884,7 @@ impl Picture {
         }
     }
 
-    /// Move cards with their prices. During a pin they make room for SAVE.
+    /// Move cards. During a pin they make room for SAVE.
     fn cards(&self, c: &mut Canvas, m: &Model) {
         if let Some(pin) = &m.pin {
             if m.saved[1 - pin.side] {
@@ -905,9 +893,7 @@ impl Picture {
             let edge = if (self.clock * 9.0).sin() > 0.0 { GOLD } else { rgb(0x7a68d8) };
             c.pill([120.0, 1364.0, 840.0, 150.0], 24.0, rgba(0x1a0f3d, 0.96), Some((edge, 6.0)));
             icon(c, Move::Save, 230.0, 1438.0, 138.0, false);
-            c.say("TYPE SAVE", 308.0, 1462.0, Say { size: 84.0, align: Align::Left, max: 380.0, edge: 0.12, ..LOUD });
-            coin(c, 742.0, 1436.0, 30.0);
-            c.say(&Move::Save.cost().to_string(), 786.0, 1464.0, Say { size: 80.0, fill: GOLD, align: Align::Left, ..PLAIN });
+            c.say("TYPE SAVE", 570.0, 1462.0, Say { size: 84.0, max: 560.0, edge: 0.12, ..LOUD });
             return;
         }
         const PAGES: [[Move; 4]; 2] = [[Move::Slap, Move::Dropkick, Move::Bodyslam, Move::Finisher], [Move::Block, Move::Heal, Move::Reverse, Move::Save]];
@@ -918,12 +904,8 @@ impl Picture {
             let (x, top, lit) = (36.0 + i as f32 * 255.0, 1352.0, m.recent == Some(mv));
             let (fill, edge) = if lit { (rgba(0x4a2f9d, 0.96), GOLD) } else { (rgba(0x120c2c, 0.92), rgb(0x5146a0)) };
             c.pill([x, top, 243.0, 190.0], 20.0, fill, Some((edge, 4.0)));
-            icon(c, mv, x + 121.0, top + 58.0, 116.0, mv == Move::Heal && m.mode == Mode::Cage);
-            c.say(mv.word(), x + 121.0, top + 144.0, Say { size: 45.0, max: 220.0, ..PLAIN });
-            let cost = mv.cost().to_string();
-            let w = c.width(&cost, 33.0, Font::Bold);
-            coin(c, x + 121.0 - w / 2.0 - 12.0, top + 166.0, 14.0);
-            c.say(&cost, x + 133.0, top + 178.0, Say { size: 33.0, fill: GOLD, ..PLAIN });
+            icon(c, mv, x + 121.0, top + 72.0, 120.0, mv == Move::Heal && m.mode == Mode::Cage);
+            c.say(mv.word(), x + 121.0, top + 156.0, Say { size: 45.0, max: 220.0, ..PLAIN });
         }
         c.restore();
     }

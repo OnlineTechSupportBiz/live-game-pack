@@ -183,11 +183,19 @@ assets/ring/         portraits, icons, arena, two fonts, the announcer recording
 ```
 
 - **Bell:** every match opens with a 30 second pick screen (`Show::pick_time`). Chat picks a corner
-  or a wrestler; the bell rings when the countdown ends. Picks stop counting while chat votes.
+  or a wrestler. The bell rings when the countdown ends and at least 3 fans have picked a corner
+  (`FANS_TO_START` in `show.rs`); below that the screen waits and reads
+  `WAITING FOR 3 FANS · n IN`. `skip` forces the bell. Picks stop counting while chat votes.
 - **Corner signs:** during the pick screen the two signs read `TYPE RED` and `TYPE BLUE`. During the
   fight and the result screen they read `RED` and `BLUE`, so chat is not told to pick again.
 - **Cheering:** after picking a corner, every comment is a cheer (throttled to one per 0.35 seconds
   per viewer). Cheers fill the corner's finisher bar; a full bar fires the wrestler's finisher.
+- **Moves only happen when chat calls them.** The wrestlers do not attack on their own; a move is
+  played when a viewer calls it (`SLAP`, `DROPKICK`, `SLAM`, ...) or when cheering pays for a
+  finisher. A match with no calls plays out its clock, goes to 5 seconds of overtime, and the corner
+  with more momentum (or a coin flip on a tie) takes the win.
+- **Banner ticker:** `TICKER` in `show.rs` scrolls one line at a time, including
+  `TYPE AN ACTION BELOW TO FIGHT`.
 - **Moves cost Ring Coins** (`rules.rs::Move::cost`): SLAP 10, BLOCK 15, DROPKICK 25, SLAM and HEAL
   50, REVERSE 75, FINISHER 150, SAVE 200, TAG free. Coin income: 100 on joining, 200 per new day, 25
   per match joined, 50 for a win, 100 every 5th match, 50 for corner MVP. `COINS` shows a balance.

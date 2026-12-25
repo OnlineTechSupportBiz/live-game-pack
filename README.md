@@ -37,7 +37,8 @@ most land when the clock hits zero wins the round.
 
 ### 🤼 Ring Royale
 Two wrestlers, two corners. Chat types **RED** or **BLUE** once to pick a side, and after that every
-comment is a cheer. Cheers fill the gold bar for a finisher, screen taps fill the hype meter, and the
+comment is a cheer. The pick screen waits until at least 3 fans have picked, and the wrestlers only
+move when chat calls an action. Cheers fill the gold bar for a finisher, screen taps fill the hype meter, and the
 whole corner has to save her when the count starts. 16 wrestlers, a full tournament bracket, an
 announcer, and a crown for the top fan in each corner.
 

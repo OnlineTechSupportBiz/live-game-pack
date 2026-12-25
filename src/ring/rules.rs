@@ -327,7 +327,6 @@ pub struct Bout {
     joined_set: HashSet<String>,
     cooldown: f64,
     opening: f64,
-    auto_delay: f64,
     last_side: Option<usize>,
     streak: u32,
     charged: VecDeque<By2>,
@@ -434,7 +433,6 @@ impl Bout {
             joined_set: HashSet::new(),
             cooldown: 0.0,
             opening: 0.0,
-            auto_delay: 2.8,
             last_side: None,
             streak: 0,
             charged: VecDeque::new(),
@@ -775,7 +773,6 @@ impl League {
         }
         m.cooldown = if mv == Move::Finisher { 3.2 } else { 1.35 };
         m.opening = m.cooldown + 1.5;
-        m.auto_delay = m.cooldown + 1.7 + m.random() * 1.2;
         m.streak = if m.last_side == Some(side) { m.streak + 1 } else { 1 };
         m.last_side = Some(side);
         if guard == Some(Move::Block) {
@@ -823,7 +820,6 @@ impl League {
         m.bank[side] = 0.0;
         m.cooldown = 1.35;
         m.opening = m.cooldown + 1.5;
-        m.auto_delay = 3.4;
         self.events.push(Event::Kickout { side, by, free });
     }
 
@@ -1095,20 +1091,6 @@ impl League {
         }
     }
 
-    /// With nobody calling moves the wrestlers keep fighting by themselves.
-    fn auto(&mut self) {
-        let m = &mut self.bout;
-        let lead = (m.momentum[0] - m.momentum[1]) / 600.0;
-        let behind = ((m.hp[1] - m.hp[0]) as f64 / 400.0).clamp(-0.15, 0.15);
-        let mut side = if m.random() < 0.5 + lead + behind { 0 } else { 1 };
-        if m.streak >= 2 && m.last_side == Some(side) {
-            side = 1 - side;
-        }
-        let r = m.random();
-        let mv = if r < 0.39 { Move::Slap } else if r < 0.78 { Move::Dropkick } else { Move::Bodyslam };
-        self.attack(side, mv, None);
-    }
-
     pub fn tick(&mut self, dt: f64) {
         if self.bout.phase != Phase::Running || !dt.is_finite() || dt <= 0.0 {
             return;
@@ -1153,11 +1135,21 @@ impl League {
                 }
                 if !m.overtime {
                     self.events.push(Event::Overtime);
+                    m.overtime = true;
+                    m.time = 5.0;
+                } else {
+                    // Nobody broke the tie in overtime: the corner with more momentum takes it.
+                    let side = if m.momentum[0] == m.momentum[1] {
+                        usize::from(m.random() < 0.5)
+                    } else if m.momentum[0] > m.momentum[1] {
+                        0
+                    } else {
+                        1
+                    };
+                    self.finish(side);
+                    break;
                 }
-                m.overtime = true;
-                m.time = 5.0;
             }
-            m.auto_delay -= d;
             if m.cooldown == 0.0 {
                 if !m.charged.is_empty() {
                     if m.opening <= 0.0 {
@@ -1165,8 +1157,6 @@ impl League {
                     }
                 } else if !m.queue.is_empty() {
                     self.called();
-                } else if m.auto_delay <= 0.0 {
-                    self.auto();
                 }
             }
         }

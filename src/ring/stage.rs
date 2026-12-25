@@ -1119,11 +1119,11 @@ impl Picture {
                 c.say(&m.picks[i].to_string(), flip(i, 76.0), y + 57.0, Say { size: 56.0, align: toward(i), edge: 0.2, ..PLAIN });
             }
         }
-        c.say(if total > 0 { "PICKS ARE IN" } else { "PICK YOUR FIGHTER" }, 540.0, y + 55.0, Say { size: 50.0, edge: 0.22, ..PLAIN });
+        c.say(if total >= 3 { "PICKS ARE IN" } else { "PICK YOUR FIGHTER" }, 540.0, y + 55.0, Say { size: 50.0, edge: 0.22, ..PLAIN });
         c.say(&format!("{} · {}", m.round[0], m.round[1]).to_uppercase(), 540.0, 1330.0, Say { size: 46.0, fill: GOLD, edge: 0.2, max: 960.0, ..PLAIN });
         let bell = match m.bell {
             Some(s) if s > 0.0 => format!("BELL IN {}", s.ceil()),
-            _ => "HERE WE GO".to_string(),
+            _ => format!("WAITING FOR 3 FANS · {} IN", m.picks[0] + m.picks[1]),
         };
         c.say(&bell, 540.0, 1392.0, Say { size: 54.0, edge: 0.2, ..PLAIN });
         c.restore();

@@ -25,8 +25,11 @@ const TICKER: [&str; 8] = [
     "MORE FANS IN YOUR CORNER, MORE FINISHERS",
     "SHARE THE LIVE AND BRING BACKUP",
     "TYPE COINS TO SEE YOUR BALANCE",
-    "COME BACK TOMORROW FOR 200 FREE COINS",
+    "TYPE AN ACTION BELOW TO FIGHT",
 ];
+
+/// Fans who must pick a corner before the bell can ring.
+const FANS_TO_START: u32 = 3;
 
 /// A move on screen. `p` is its clock from 0 to 1 and `hold` keeps it waiting behind a cut-in.
 struct Clip {
@@ -164,6 +167,7 @@ pub struct Show {
     freeze: f64,
     slow: f64,
     bell: f64,
+    force_bell: bool,
     rest: f64,
     looks: [bool; 2],
     clip: Option<Clip>,
@@ -223,6 +227,7 @@ impl Show {
             freeze: 0.0,
             slow: 0.0,
             bell: 0.0,
+            force_bell: false,
             rest: 0.0,
             looks: [false; 2],
             clip: None,
@@ -364,6 +369,7 @@ impl Show {
         (self.freeze, self.slow, self.counted) = (0.0, 0.0, 0);
         self.outcome = None;
         self.bell = self.pick_time();
+        self.force_bell = false;
         self.dress();
         let hp = self.hp();
         self.picture.reset(hp);
@@ -752,7 +758,12 @@ impl Show {
             Phase::Ready => {
                 self.bell -= dt;
                 if self.bell <= 0.0 {
-                    self.ring_bell();
+                    self.bell = 0.0;
+                    let picks = self.league.picks();
+                    if self.force_bell || picks[0] + picks[1] >= FANS_TO_START {
+                        self.force_bell = false;
+                        self.ring_bell();
+                    }
                 }
             }
             Phase::Running => self.count_down(),
@@ -800,7 +811,10 @@ impl Show {
     /// Jumps to the bell, to the end of the match or to the next match.
     pub fn skip(&mut self) {
         match self.league.bout.phase {
-            Phase::Ready => self.bell = 0.0,
+            Phase::Ready => {
+                self.bell = 0.0;
+                self.force_bell = true;
+            }
             Phase::Running => self.league.bout.time = 0.0,
             Phase::Result => self.rest = 0.0,
         }

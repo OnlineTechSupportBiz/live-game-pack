@@ -1,5 +1,7 @@
 # 🎮 Live Game Pack
 
+[![windows](https://github.com/OnlineTechSupportBiz/live-game-pack/actions/workflows/windows.yml/badge.svg)](https://github.com/OnlineTechSupportBiz/live-game-pack/actions/workflows/windows.yml)
+
 **Four hit TikTok LIVE games. One app. Your chat picks what plays next.**
 
 Live Game Pack puts **Crossword**, **Word Finder**, **Territory Wars** and **Ring Royale** in a single

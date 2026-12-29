@@ -1,3 +1,2 @@
-@echo off
-REM Copyright 2026 Online Tech Support LLC
-start "" "%~dp0live-game-pack.exe" %*
+@echo off
+start "" "%~dp0live-game-pack.exe" %*

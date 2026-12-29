@@ -28,7 +28,7 @@ pub struct Config {
     pub ring: RingCfg,
 }
 
-fn default_start_game() -> String { "ring-royale".into() }
+fn default_start_game() -> String { "territory-wars".into() }
 
 /// Ring Royale. Every value has a default, so older config files keep working.
 #[derive(Clone, Debug, Deserialize, Serialize)]

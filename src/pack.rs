@@ -40,6 +40,8 @@ pub const OPTION_NAMES: [&str; GAMES] = ["CROSSWORD", "WORD FINDER", "TERRITORY 
 pub const OPTION_KEYS: [&str; GAMES] = ["A", "B", "C", "D"];
 /// Position of Ring Royale in the vote.
 const RING: usize = 3;
+/// Position of Territory Wars in the vote; also the default opening game.
+const TERRITORY: usize = 2;
 
 /// Maps a config `startGame` value (territory-wars, ring-royale, crossword, word-finder)
 /// to its mode index. Accepts spacing/case variants and the single letters A-D.
@@ -230,9 +232,9 @@ impl LivePackApp {
         let now = unix_ms();
         // PACK_START_MODE still wins so demo scripts and tests can override the config file.
         let cfg_mode = parse_start_game(start_game).unwrap_or_else(|| {
-            if start_game.trim().is_empty() { RING } else {
-                eprintln!("Live Game Pack: unknown startGame \"{start_game}\"; using ring-royale");
-                RING
+            if start_game.trim().is_empty() { TERRITORY } else {
+                eprintln!("Live Game Pack: unknown startGame \"{start_game}\"; using territory-wars");
+                TERRITORY
             }
         });
         let start_mode = std::env::var("PACK_START_MODE").ok().and_then(|v| v.trim().parse::<usize>().ok()).filter(|m| *m < GAMES).unwrap_or(cfg_mode);

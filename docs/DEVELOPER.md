@@ -68,7 +68,7 @@ docs/             this file and media/ (screenshots, demo.gif, demo.mp4)
 - **Modes.** `LivePackApp.mode` is an index: 0 Crossword, 1 Word Finder, 2 Territory Wars, 3 Ring
   Royale (`RING` in `pack.rs`). Only one game is ticked and drawn at a time; the others keep their
   state in memory.
-- **Starting game.** `startGame` in `config.json` picks the opening game: `crossword`, `word-finder`, `territory-wars` or `ring-royale` (default). `PACK_START_MODE=0..3` still overrides it.
+- **Starting game.** `startGame` in `config.json` picks the opening game: `crossword`, `word-finder`, `territory-wars` (default) or `ring-royale`. `PACK_START_MODE=0..3` still overrides it.
 - **Rounds and the vote.** Each finished round calls `count_round`. After `PACK_ROUNDS` (default 2)
   rounds the vote box opens with A/B/C/D. A round is: a new crossword board (0), a new word-finder
   board (1), a new Territory Wars round number (2), or a finished Ring Royale match (3).

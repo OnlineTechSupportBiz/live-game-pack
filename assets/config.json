@@ -1,4 +1,5 @@
 {
+  "startGame": "ring-royale",
   "roundSeconds": 300,
   "musteringSeconds": 8,
   "endCountdownSeconds": 15,

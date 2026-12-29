@@ -9,6 +9,9 @@ use std::path::{Path, PathBuf};
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Config {
+    /// Which game opens the pack: territory-wars, ring-royale, crossword or word-finder.
+    #[serde(default = "default_start_game")]
+    pub start_game: String,
     pub round_seconds: f64,
     pub mustering_seconds: f64,
     pub end_countdown_seconds: f64,
@@ -24,6 +27,8 @@ pub struct Config {
     #[serde(default)]
     pub ring: RingCfg,
 }
+
+fn default_start_game() -> String { "ring-royale".into() }
 
 /// Ring Royale. Every value has a default, so older config files keep working.
 #[derive(Clone, Debug, Deserialize, Serialize)]

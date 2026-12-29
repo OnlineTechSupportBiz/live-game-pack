@@ -106,6 +106,7 @@ fn main() {
     let audio_volume = cfg.audio.volume;
     let demo_on = cfg.demo.enabled;
     let ring_cfg = cfg.ring.clone();
+    let start_game = cfg.start_game.clone();
 
     let api_port = if args.no_api { None } else {
         match api::spawn(args.port, shared.clone()) {
@@ -159,6 +160,7 @@ fn main() {
                 audio_enabled,
                 audio_volume,
                 ring_cfg,
+                &start_game,
             );
             Ok(Box::new(app))
         }),

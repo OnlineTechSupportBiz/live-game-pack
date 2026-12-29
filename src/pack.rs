@@ -41,6 +41,19 @@ pub const OPTION_KEYS: [&str; GAMES] = ["A", "B", "C", "D"];
 /// Position of Ring Royale in the vote.
 const RING: usize = 3;
 
+/// Maps a config `startGame` value (territory-wars, ring-royale, crossword, word-finder)
+/// to its mode index. Accepts spacing/case variants and the single letters A-D.
+pub fn parse_start_game(s: &str) -> Option<usize> {
+    let k: String = s.trim().to_lowercase().chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+    match k.as_str() {
+        "crossword" | "a" | "0" => Some(0),
+        "wordfinder" | "finder" | "b" | "1" => Some(1),
+        "territorywars" | "territory" | "c" | "2" => Some(2),
+        "ringroyale" | "ring" | "d" | "3" => Some(3),
+        _ => None,
+    }
+}
+
 const STAGE_W: f32 = 1080.0;
 const STAGE_H: f32 = 1920.0;
 
@@ -212,9 +225,17 @@ impl LivePackApp {
         audio_enabled: bool,
         audio_volume: f32,
         mut ring_cfg: RingCfg,
+        start_game: &str,
     ) -> Self {
         let now = unix_ms();
-        let start_mode = std::env::var("PACK_START_MODE").ok().and_then(|v| v.trim().parse::<usize>().ok()).filter(|m| *m < GAMES).unwrap_or(RING); // Ring Royale opens the pack
+        // PACK_START_MODE still wins so demo scripts and tests can override the config file.
+        let cfg_mode = parse_start_game(start_game).unwrap_or_else(|| {
+            if start_game.trim().is_empty() { RING } else {
+                eprintln!("Live Game Pack: unknown startGame \"{start_game}\"; using ring-royale");
+                RING
+            }
+        });
+        let start_mode = std::env::var("PACK_START_MODE").ok().and_then(|v| v.trim().parse::<usize>().ok()).filter(|m| *m < GAMES).unwrap_or(cfg_mode);
         let mut cw_game = cw::Game::new();
         let mut xs_game = xs::Game::new();
         if let Ok(v) = std::env::var("PACK_ROUND_SECONDS") {

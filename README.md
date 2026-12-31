@@ -144,27 +144,6 @@ On Windows, `go-live.bat` does both steps for you.
 In OBS, add a **Window Capture** picking *Live Game Pack*. The stage is always 9:16 so there are never
 ugly side bars. Keep the window at its default size (576x1024) and you are done.
 
-### Playing on Twitch
-
-Twitch chat works the same way as TikTok chat. Two ways to connect:
-
-- **No setup:** Twitch allows reading public chat over IRC without any login.
-- **Official (EventSub + Helix API):** create a free app at dev.twitch.tv/console (Client Type
-  **Public**, scope `user:read:chat`), paste its Client ID into `bridge/host.env` as
-  `TWITCH_CLIENT_ID=...`, and the first run prints a short code to approve at twitch.tv/activate.
-  The token is saved locally in `bridge/twitch-token.json` and refreshed automatically.
-
-```
-cd bridge
-node twitch-bridge.mjs --channel YOUR_TWITCH_CHANNEL
-```
-
-With a Client ID set the bridge uses EventSub; without one it uses IRC. Add `--irc` to force IRC.
-
-On Windows use **`go-live-twitch.bat`**, on Linux **`./go-live-twitch.sh`** - both start the game and
-connect Twitch chat. Viewers type answers in Twitch chat exactly like TikTok, and the vote box works
-the same (A, B, C or D).
-
 ### 4. Tell chat what to do
 
 - **Crossword:** type the answer to a clue.
@@ -192,8 +171,7 @@ a move, the match is a draw and the same pair runs again. Follows and shares get
 Gifts do not change the match. Your own comments never count, so you can post the instructions in chat
 yourself.
 
-Works with TikTok LIVE and Twitch chat. Pick either bridge (or one at a time) - both send chat to the
-same local game API.
+Works with TikTok LIVE chat. The bridge sends chat to the same local game API.
 
 ### Handy extras
 

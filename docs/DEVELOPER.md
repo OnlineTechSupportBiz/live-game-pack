@@ -12,7 +12,7 @@ single 576 x 1024 (9:16) window and hands control between them with a chat vote:
 | C | Territory Wars | `src/engine.rs`, `src/ui.rs`, `src/gpu.rs` |
 | D | Ring Royale | `src/ring/` |
 
-Viewers play by chatting. The bridges normalise TikTok/Twitch events to plain JSON and POST them to
+Viewers play by chatting. The bridge normalises TikTok LIVE events to plain JSON and POSTs them to
 the app's local HTTP API. Nothing in the game engines knows about sockets, windows or TikTok.
 
 ![Ring Royale](media/ringroyale.png)
@@ -58,7 +58,7 @@ assets/
   fonts/          bundled fonts
   narrator/, narrator_voice.mp3  Territory Wars announcer clips
   ring/           portraits, icons, arena, announcer, fonts, wrestlers/
-bridge/           TikTok and Twitch chat connectors (Node.js)
+bridge/           TikTok LIVE chat connector (Node.js)
 scripts/          Windows build helper and go-live launchers
 docs/             this file and media/ (screenshots, demo.gif, demo.mp4)
 ```
@@ -189,10 +189,10 @@ src/ring/
 assets/ring/         portraits, icons, arena, two fonts, the announcer recording, wrestlers/
 ```
 
-- **Bell:** every match opens with a 30 second pick screen (`Show::pick_time`). Chat picks a corner
-  or a wrestler. The bell rings when the countdown ends and at least 3 fans have picked a corner
-  (`FANS_TO_START` in `show.rs`); below that the screen waits and reads
-  `WAITING FOR 3 FANS · n IN`. `skip` forces the bell. Picks stop counting while chat votes.
+- **Bell:** every match opens with a pick screen. Chat picks a corner or a wrestler. The bell rings
+  the moment a fan picks a corner (`FANS_TO_START` in `show.rs`), or when `skip` forces it. If
+  nobody picks, the 30 second clock runs out and the screen reads `WAITING FOR A FAN · n IN` until
+  someone types RED or BLUE. Picks stop counting while chat votes.
 - **Corner signs:** during the pick screen the two signs read `TYPE RED` and `TYPE BLUE`. During the
   fight and the result screen they read `RED` and `BLUE`, so chat is not told to pick again.
 - **Cheering:** after picking a corner, every comment is a cheer (throttled to one per 0.35 seconds
@@ -314,11 +314,6 @@ Territory Wars, Crossword/Word Finder or Ring Royale fields depending on `mode`.
   without a connection. Host chat activity: `--host-state Texas` (or `TW_HOST_STATE` in
   `bridge/host.env`), routed through Meuler Stream Server when `MEULER_URL` is set, otherwise through
   `tiktok-live-connector` `sendMessage` with `TIKTOK_SESSION_ID` and `TIKTOK_TARGET_IDC`.
-- `bridge/twitch-bridge.mjs --channel YOUR_CHANNEL` reads chat over anonymous IRC, or over EventSub +
-  Helix when `TWITCH_CLIENT_ID` is set in `bridge/host.env` (first run does the device-code flow and
-  stores `bridge/twitch-token.json`). `--irc` forces IRC, `--dry` prints without posting,
-  `--self-test` checks normalisation.
-
 #### Meuler Stream Server
 
 [Meuler Stream Server](https://github.com/OnlineTechSupportBiz/meuler-stream-server) is the standalone
@@ -387,7 +382,7 @@ toolchain.
 
 Linux folder: `live-game-pack`, `config.json`, `README-LINUX.txt`, `LICENSE`, `bridge/`, and the
 shell launchers (`demo.sh`, `demo-ring-royale.sh`, `live-game-pack.sh`, `go-live.sh`,
-`go-live-twitch.sh`, `live-bots.sh`). Windows folder mirrors it with `.bat` launchers and `.exe`.
+`live-bots.sh`). Windows folder mirrors it with `.bat` launchers and `.exe`.
 
 ## CLI
 

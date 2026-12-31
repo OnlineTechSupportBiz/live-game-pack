@@ -5,4 +5,3 @@ wins.json
 bridge/node_modules
 bridge/host.env
 /tests
-bridge/twitch-token.json

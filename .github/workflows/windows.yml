@@ -59,7 +59,6 @@ jobs:
           New-Item -ItemType Directory -Force -Path "$dist\bridge" | Out-Null
           Copy-Item bridge\package.json "$dist\bridge"
           Copy-Item bridge\tiktok-bridge.mjs "$dist\bridge"
-          Copy-Item bridge\twitch-bridge.mjs "$dist\bridge"
           Copy-Item bridge\host.env.example "$dist\bridge"
 
       - name: Upload artifact

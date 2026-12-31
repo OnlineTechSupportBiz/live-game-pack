@@ -29,7 +29,7 @@ const TICKER: [&str; 8] = [
 ];
 
 /// Fans who must pick a corner before the bell can ring.
-const FANS_TO_START: u32 = 3;
+const FANS_TO_START: u32 = 1;
 
 /// A move on screen. `p` is its clock from 0 to 1 and `hold` keeps it waiting behind a cut-in.
 struct Clip {
@@ -674,11 +674,17 @@ impl Show {
     /// One thing that happened in chat: a comment, taps, a follow or a share.
     pub fn action(&mut self, evt: &Value) {
         let user = evt.get("user").unwrap_or(&Value::Null);
-        // The host can paste instructions into chat without joining the fight.
-        if evt.get("host").and_then(Value::as_bool) == Some(true) {
-            return;
-        }
         let text = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+        // The host can paste instructions into chat without joining the fight. A plain RED or BLUE
+        // during the pick screen is a pick, so the host can start a match on their own.
+        if evt.get("host").and_then(Value::as_bool) == Some(true) {
+            let plain = text(evt, if evt.get("text").is_some() { "text" } else { "comment" });
+            let pick = plain.trim().trim_matches(|c: char| !c.is_alphanumeric());
+            let ready = self.league.bout.phase == Phase::Ready;
+            if !(ready && (pick.eq_ignore_ascii_case("red") || pick.eq_ignore_ascii_case("blue"))) {
+                return;
+            }
+        }
         let id = text(user, "id");
         let id = if id.is_empty() { text(user, "name") } else { id };
         if id.is_empty() || id.len() > 200 {
@@ -781,14 +787,12 @@ impl Show {
         let mut next = false;
         match self.league.bout.phase {
             Phase::Ready => {
-                self.bell -= dt;
-                if self.bell <= 0.0 {
-                    self.bell = 0.0;
-                    let picks = self.league.picks();
-                    if self.force_bell || picks[0] + picks[1] >= FANS_TO_START {
-                        self.force_bell = false;
-                        self.ring_bell();
-                    }
+                // The bell rings as soon as the first fan picks a corner, or when skip forces it.
+                self.bell = (self.bell - dt).max(0.0);
+                let picks = self.league.picks();
+                if self.force_bell || picks[0] + picks[1] >= FANS_TO_START {
+                    self.force_bell = false;
+                    self.ring_bell();
                 }
             }
             Phase::Running => self.count_down(),
